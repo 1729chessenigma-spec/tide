@@ -1,0 +1,43 @@
+/* Tide premium: finer type, softer depth, unhurried motion, and the Liquid Glass theme. Loaded after motion.css. */
+html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+::selection { background: color-mix(in srgb, var(--acc) 35%, transparent); }
+:focus-visible { outline: 2px solid color-mix(in srgb, var(--acc) 70%, transparent); outline-offset: 2px; border-radius: 8px; }
+h1, h2, h3 { letter-spacing: -.012em; }
+.card .cv, .head .cv, .top-hit .cv { box-shadow: 0 1px 0 rgba(255,255,255,.06) inset, 0 14px 38px -12px rgba(0,0,0,.65); transition: box-shadow .45s var(--snap), transform .45s var(--snap); }
+.card:hover .cv { box-shadow: 0 1px 0 rgba(255,255,255,.1) inset, 0 22px 48px -14px rgba(0,0,0,.75); }
+.card .fab { box-shadow: 0 10px 26px -6px rgba(0,0,0,.6); }
+.trow:hover { background: color-mix(in srgb, var(--text) 6%, transparent); }
+.slider .fill, .slider .track { transition: height .3s var(--snap), background .3s ease; }
+.page-top.solid, #bar { transition: background .45s ease; }
+::-webkit-scrollbar { width: 10px; } ::-webkit-scrollbar-thumb { border-radius: 10px; border: 3px solid transparent; background-clip: padding-box; }
+.modal-wrap { animation-duration: .35s; } .pal-wrap { animation-duration: .3s; }
+#toast { transition: opacity .4s ease, transform .55s var(--spring2); }
+
+/* ---------- Liquid Glass ---------- */
+html.liquid { --glass-fill: linear-gradient(145deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 45%, rgba(255,255,255,.09));
+  --glass-edge: rgba(255,255,255,.26); --glass-shadow: 0 1px 0 rgba(255,255,255,.35) inset, 0 -1px 0 rgba(255,255,255,.06) inset, 0 24px 60px -18px rgba(0,0,0,.55);
+  --line: rgba(255,255,255,.14); --line-2: rgba(255,255,255,.24); --radius: 16px; }
+html.liquid body, html.liquid #app { background: transparent; }
+html.liquid #main, html.liquid #panel, html.liquid .side-block, html.liquid #bar, html.liquid .side > div {
+  background: var(--glass-fill) !important; -webkit-backdrop-filter: blur(38px) saturate(1.9) brightness(1.08); backdrop-filter: blur(38px) saturate(1.9) brightness(1.08);
+  border: 1px solid var(--glass-edge); border-radius: 22px; box-shadow: var(--glass-shadow); }
+html.liquid #bar { border-radius: 26px; margin-bottom: 10px; }
+html.liquid .page-top.solid { background: rgba(255,255,255,.08); -webkit-backdrop-filter: blur(30px) saturate(1.8); backdrop-filter: blur(30px) saturate(1.8); }
+html.liquid .card { background: transparent; }
+html.liquid .card .cv, html.liquid .head .cv, html.liquid .top-hit .cv { border-radius: 18px; box-shadow: 0 1px 0 rgba(255,255,255,.4) inset, 0 20px 44px -14px rgba(0,0,0,.6); }
+html.liquid .quick .qtile, html.liquid .pickup, html.liquid .top-hit, html.liquid .artist-card, html.liquid .chip, html.liquid .genre, html.liquid .search-box, html.liquid .textin, html.liquid .mini {
+  background: var(--glass-fill); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 1px 0 rgba(255,255,255,.25) inset;
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); }
+html.liquid .chip.on, html.liquid .nav.on, html.liquid .lib-item.on { background: rgba(255,255,255,.22); box-shadow: 0 1px 0 rgba(255,255,255,.45) inset; }
+html.liquid .nav, html.liquid .lib-item, html.liquid .trow { border-radius: 14px; }
+html.liquid .trow:hover, html.liquid .nav:hover, html.liquid .lib-item:hover { background: rgba(255,255,255,.12); }
+html.liquid .btn, html.liquid .pb-play, html.liquid .card .fab { background: linear-gradient(180deg, rgba(255,255,255,.95), rgba(255,255,255,.72)); color: #111; box-shadow: 0 1px 0 #fff inset, 0 10px 28px -8px rgba(0,0,0,.5); }
+html.liquid .btn.ghost { background: var(--glass-fill); color: var(--text); border: 1px solid var(--glass-edge); }
+html.liquid #ctx, html.liquid .menu, html.liquid .modal, html.liquid #toast, html.liquid #offbar {
+  background: linear-gradient(145deg, rgba(60,60,80,.55), rgba(30,30,45,.45)) !important; border: 1px solid var(--glass-edge); border-radius: 20px;
+  -webkit-backdrop-filter: blur(44px) saturate(2); backdrop-filter: blur(44px) saturate(2); box-shadow: var(--glass-shadow); color: var(--text); }
+html.liquid .modal-wrap, html.liquid .pal-wrap { background: rgba(10,10,25,.35); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); }
+html.liquid .slider .track { background: rgba(255,255,255,.18); } html.liquid .slider .fill { background: #fff; }
+html.liquid ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.25); }
+html.liquid .hero-wash { opacity: .35; }
+html.liquid #backdrop { filter: blur(var(--bg-blur, 0px)) saturate(1.6); transition: opacity .8s ease, background-image .8s ease; }

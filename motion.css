@@ -1,0 +1,37 @@
+/* Tide motion: quick, springy, and cheap to draw (only transform and opacity move). Loaded last, so it wins. */
+:root { --snap: cubic-bezier(.22, 1, .36, 1); --spring2: cubic-bezier(.34, 1.3, .64, 1); --ease-io: cubic-bezier(.65, 0, .35, 1); }
+button, .card, .trow, .nav, .chip, .btn, .icon-btn, .qtile, .lib-item, .artist-card, .genre { -webkit-tap-highlight-color: transparent; }
+#page, .side, .queue, .panel { overscroll-behavior: contain; }
+
+/* Feedback you can feel: every press answers at once. */
+.btn, .chip, .nav, .icon-btn, .pb-ctl, .qtile, .genre, .lib-item { transition: transform .28s var(--snap), background .25s ease, color .25s ease, border-color .25s ease, opacity .3s ease; }
+.btn:active, .chip:active, .icon-btn:active, .pb-ctl:active, .genre:active { transform: scale(.94); }
+.nav:active, .lib-item:active { transform: scale(.975); }
+.card { transition: background .3s ease, transform .45s var(--snap); }
+.card:hover { transform: translateY(-3px); }
+.card:active { transform: translateY(0) scale(.975); transition-duration: .15s; }
+.card .fab { transition: opacity .3s ease, transform .45s var(--spring2); }
+.trow { transition: background .22s ease, transform .25s var(--snap); }
+.trow:active { transform: scale(.994); }
+.trow .lk, .trow .more-i { transition: opacity .22s ease; }
+.pb-play { transition: transform .35s var(--spring2), box-shadow .35s ease; }
+.pb-play:hover { transform: scale(1.09); }
+
+/* Moving between pages: quick, a short stagger, no waiting. */
+@media (prefers-reduced-motion: no-preference) {
+  #page.enter .greet, #page.enter .pickup, #page.enter .quick, #page.enter .shelf, #page.enter .head, #page.enter .actions, #page.enter .tracks, #page.enter .page > h1 { animation: tideRise2 .6s var(--snap) both; }
+  #page.enter .pickup { animation-delay: .06s; } #page.enter .quick { animation-delay: .11s; }
+  #page.enter .shelf:nth-of-type(1) { animation-delay: .16s; } #page.enter .shelf:nth-of-type(2) { animation-delay: .22s; } #page.enter .shelf:nth-of-type(3) { animation-delay: .28s; } #page.enter .shelf:nth-of-type(n+4) { animation-delay: .34s; }
+  @keyframes tideRise2 { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
+  .modal { animation: tideModal .45s var(--snap) both; }
+  #ctx, .menu { animation: tideMenu .28s var(--snap) both; transform-origin: top left; }
+  /* Cover pictures fade in as they arrive instead of popping. */
+  .cv img { animation: tideImg .6s ease both; }
+  @keyframes tideImg { from { opacity: 0; } to { opacity: 1; } }
+  /* The play button's glow breathes by changing opacity only (no repainting of a shadow every frame). */
+  [data-playing="1"] .pb-play { animation: none; position: relative; }
+  [data-playing="1"] .pb-play::after { content: ""; position: absolute; inset: -6px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--acc) 55%, transparent), transparent 68%); opacity: .5; z-index: -1; animation: tideGlow 4.4s ease-in-out infinite; pointer-events: none; }
+  @keyframes tideGlow { 0%, 100% { opacity: .25; transform: scale(.95); } 50% { opacity: .75; transform: scale(1.08); } }
+}
+.no-anim [data-playing="1"] .pb-play::after { animation: none; }
+@media (prefers-reduced-motion: reduce) { * { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
