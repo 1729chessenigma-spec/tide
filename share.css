@@ -1,0 +1,7 @@
+.song-card { width: 100%; max-width: 440px; margin-inline: auto; justify-items: center; text-align: center; }
+.song-card .sc-art { width: 168px; height: 168px; border-radius: 14px; object-fit: cover; background: var(--raise-2, #1b1b1b); box-shadow: 0 14px 40px -12px rgba(0,0,0,.6); }
+.song-card .sc-meta { display: grid; gap: 4px; }
+.song-card .sc-meta h2 { margin: 0; font-size: 20px; }
+.song-card .row { justify-content: center; }
+.share-btn { color: var(--dim); }
+.share-btn:hover { color: var(--text); }
