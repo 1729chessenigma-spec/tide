@@ -1,0 +1,29 @@
+/* Layout fixes shared by the website and the Mac app. */
+
+/* "Up next" in the bar: it was squeezed to a sliver with its words spilling over the icons.
+   Now it shrinks to just its cover when the bar is tight, and steps aside when there's no room. */
+.next-chip { overflow: hidden; flex: 0 1 auto; }
+@media (max-width: 1649px) { .next-chip div { display: none; } .next-chip { padding: 5px; } }
+@media (max-width: 1360px) { .next-chip { display: none; } }
+
+/* Song lists: the duration dropped under the ⋯ button because the last column was too narrow for both. */
+.trow .d { display: flex; align-items: center; justify-content: flex-end; white-space: nowrap; }
+@media (min-width: 961px) { .thead, .trow { grid-template-columns: 40px minmax(0, 1.6fr) minmax(0, 1fr) 40px 78px; } }
+
+/* Phones: the list header had five cells for three columns, so its clock icon wrapped onto a second line. */
+@media (max-width: 700px) {
+  .thead > :nth-child(5) { display: none; }
+  /* The play button on cards covered most of the cover on a phone. */
+  .card .fab { width: 36px; height: 36px; }
+  .card .fab svg.i { width: 16px; height: 16px; }
+}
+
+/* Listen-along dialogs sat to the left of the dialog's middle. */
+.room-card { margin-inline: auto; justify-self: center; }
+
+/* Settings rows with two buttons side by side (Your uploads) ran off the edge of a phone, most of all in the Nothing and Pocket themes. */
+.set section > span[style*="flex"] { flex-wrap: wrap; justify-content: flex-end; }
+@media (max-width: 700px) {
+  .set section:has(> span[style*="flex"]) { grid-template-columns: minmax(0, 1fr); }
+  .set section > span[style*="flex"] { justify-content: flex-start; }
+}

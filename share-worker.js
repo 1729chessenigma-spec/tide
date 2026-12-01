@@ -11,6 +11,7 @@ const clean = (s, n = 200) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, 
 const norm = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const slug = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'song';
 const ICONS = '<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">';
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'access-control-max-age': '86400' };
 const clock = (n) => `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, '0')}`;
 
 /// The song as the music catalogues know it (cover, album, year). Slow or failing lookups just mean a card without a cover.
@@ -65,12 +66,20 @@ export default {
   async fetch(req, env, ctx) {
     const p = new URL(req.url).pathname;
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/s/')) return songPage(req, env, ctx);
+    // The Mac app runs from a local file, so its calls to the rooms need permission from the browser engine (CORS). Sockets pass straight through.
+    if (p === '/api/room' || p.startsWith('/api/room/')) {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
+      const r = await base.fetch(req, env, ctx);
+      if (r.status === 101 || r.webSocket || r.headers.get('upgrade')) return r;
+      const h = new Headers(r.headers); for (const k in CORS) h.set(k, CORS[k]);
+      return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+    }
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
       const r = await env.ASSETS.fetch(req);
       if (!(r.headers.get('content-type') || '').includes('text/html')) return r;
       return new HTMLRewriter()
-        .on('head', { element(e) { e.append(ICONS + '<link rel="stylesheet" href="/share.css">', { html: true }); } })
-        .on('body', { element(e) { e.append('<script src="/share.js"></script>', { html: true }); } })
+        .on('head', { element(e) { e.append(ICONS + '<link rel="stylesheet" href="/share.css"><link rel="stylesheet" href="/fixes.css">', { html: true }); } })
+        .on('body', { element(e) { e.append('<script src="/share.js"></script><script src="/site-fixes.js"></script>', { html: true }); } })
         .transform(r);
     }
     return base.fetch(req, env, ctx);
