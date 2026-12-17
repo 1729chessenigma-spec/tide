@@ -1,0 +1,179 @@
+/* Tide typography: set the way Apple Music is. One family (San Francisco on a Mac or iPhone, a close cousin elsewhere),
+   bold titles with tight tracking, quiet sentence-case labels, numbers that line up. Loaded last, so it wins. */
+:root {
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", "Inter", "Geist", "Segoe UI", system-ui, sans-serif;
+  --serif: var(--sans);
+  --mono: var(--sans);
+  --ease-apple: cubic-bezier(.32,.72,0,1);
+}
+html, body { font-family: var(--sans); font-size: 14px; line-height: 1.43; letter-spacing: -0.006em; font-feature-settings: "kern", "liga", "calt"; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; font-synthesis: none; }
+button, input, select, textarea { font-family: inherit; letter-spacing: inherit; }
+
+/* numbers always line up */
+.trow .n, .trow .d, .pb-prog, .f-prog, .eqband b, .eqband small, .eqval, .qbadge, .ly-row em, .st-row i, .st-row em, .st-hours i, .st-days i, kbd, code, time, .tabnum, [class*="time"], [class*="dur"] { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "kern"; }
+
+/* page titles, large and bold, like the top of a page in Apple Music */
+h1.greet, .set h1 { font: 700 34px/1.12 var(--sans); letter-spacing: -0.026em; margin: 8px 0 22px; }
+h1.greet em { font-style: normal; color: var(--dim); font-weight: 700; }
+.head h1 { font: 700 clamp(30px, 4.6vw, 56px)/1.06 var(--sans); letter-spacing: -0.032em; margin: 6px 0 12px; }
+.head small.kind { font-size: 12px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--acc, var(--dim)); }
+
+/* shelf and section titles */
+h2, .shelf-head h2 { font: 700 22px/1.2 var(--sans); letter-spacing: -0.022em; }
+h3 { letter-spacing: -0.016em; }
+.welcome h3, .oops h2, .ts h2 { font: 700 24px/1.15 var(--sans); letter-spacing: -0.024em; }
+.top-hit h3 { font: 700 28px/1.1 var(--sans); letter-spacing: -0.028em; }
+.np h3 { font: 700 22px/1.15 var(--sans); letter-spacing: -0.022em; }
+.artist-card b { font: 600 17px/1.2 var(--sans); letter-spacing: -0.014em; }
+.brand b { font: 700 20px/1 var(--sans); letter-spacing: -0.03em; }
+.st-card b { font: 700 36px/1.1 var(--sans); letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.pickup-text b { font: 700 22px/1.15 var(--sans); letter-spacing: -0.022em; }
+.f-words b { font: 700 clamp(28px, 3.2vw, 42px)/1.12 var(--sans); letter-spacing: -0.03em; }
+.mix-label, .genre { font: 700 20px/1.1 var(--sans); letter-spacing: -0.02em; }
+.cv .letter { font: 600 34px/1 var(--sans); }
+.wr-open span { font-family: var(--sans); font-weight: 700; letter-spacing: -0.024em; }
+
+/* small labels: sentence case, no shouting, no wide tracking */
+.thead, .menu .sub, .artist-card small, .st-card small, .pickup-text small, .pal-row em, .appear h4, .priv, .ad-tag {
+  text-transform: none; letter-spacing: 0; font-family: var(--sans);
+}
+.thead { font-size: 12px; font-weight: 500; color: var(--faint); }
+.menu .sub, .artist-card small, .st-card small, .pickup-text small, .appear h4, .pal-row em { font-size: 12px; font-weight: 600; color: var(--dim); }
+.appear h4 { margin: 24px 0 10px; font-size: 13px; }
+
+/* the song list: title in regular weight, detail quieter */
+.trow { font-size: 14px; }
+.trow .t, .trow .title, .trow b { font-weight: 500; letter-spacing: -0.01em; }
+.trow small, .trow .a, .row small, .card small { font-size: 12.5px; color: var(--dim); letter-spacing: -0.004em; }
+.card b, .card .t { font-weight: 600; letter-spacing: -0.012em; }
+
+/* the player bar */
+#bar b, #bar .t { font-weight: 600; letter-spacing: -0.01em; }
+#bar small, #bar .a { font-size: 12px; color: var(--dim); }
+.pb-prog { font-size: 11px; font-weight: 500; }
+
+/* sidebar */
+.nav, .side-block .nav span, .lib-item div { font-size: 14px; font-weight: 500; letter-spacing: -0.012em; }
+.lib-head span { font-size: 12px; font-weight: 600; text-transform: none; letter-spacing: 0; }
+
+/* buttons, fields and menus: SF proportions */
+.btn, .chip2, button.btn { font-weight: 600; letter-spacing: -0.01em; }
+.field input, input[type="text"], input[type="search"], textarea { font-size: 14px; letter-spacing: -0.008em; }
+kbd { font-size: 11px; font-weight: 500; }
+code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: normal; }
+
+/* lyrics are set big and bold, as in Apple Music */
+.lyr p, .lyr b, .focus .ly p, #focus .ly p { font-weight: 700; letter-spacing: -0.026em; line-height: 1.22; }
+
+/* settings: calm */
+.set h3 { font-size: 15px; font-weight: 600; }
+.set p, .set small { color: var(--dim); font-size: 13px; line-height: 1.45; }
+
+/* motion that feels like the system's */
+button, .trow, .card, .nav, .menu button { transition-timing-function: var(--ease-apple); }
+
+/* album covers always show as they are: no theme tints, greys or colour boosts */
+html[data-hw] .cv img, html[data-hw="nothing"] .cv img, html[data-hw="tenine"] .cv img { filter: none !important; }
+
+/* ---------- Album covers: true to the artwork, softly rounded, finely finished — the same in every theme ---------- */
+.cv img, .cv.mosaic img { filter: none !important; -webkit-mask: none !important; mask: none !important; mix-blend-mode: normal !important; opacity: 1 !important; image-rendering: auto; }
+.cv { background: var(--raise-2); isolation: isolate; border-radius: 8px; }
+/* a hairline inside the edge, as Apple Music draws it, so dark covers don't melt into the page and light ones stay crisp */
+.cv::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); pointer-events: none; z-index: 2; }
+:root.light .cv::after { box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.opening .cv::after { background: rgba(0,0,0,.45); box-shadow: none; }
+/* radii step up with size, one scale everywhere */
+.trow .t .cv, .mini .cv, .next-chip .cv, .lib-item .cv, .pb-left .cv, .resume .cv, .qtile .cv { border-radius: 6px !important; }
+.card .cv, .top-hit .cv, .pick-cell .cv, .pick-cell.song .cv { border-radius: 10px !important; }
+.head .cv, .np .cv.big { border-radius: 14px !important; }
+.trow .t .cv { border-radius: 5px !important; }
+/* people and artists are circles */
+.cv.round, .artist-card .cv.ac, .cv.ac { border-radius: 50% !important; }
+/* soft, layered shadows rather than one heavy one */
+.card .cv, .top-hit .cv { box-shadow: 0 1px 2px rgba(0,0,0,.28), 0 10px 24px -8px rgba(0,0,0,.5); }
+.head .cv, .np .cv.big { box-shadow: 0 2px 4px rgba(0,0,0,.3), 0 24px 56px -12px rgba(0,0,0,.6); }
+:root.light .card .cv, :root.light .top-hit .cv { box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 10px 24px -10px rgba(0,0,0,.28); }
+:root.light .head .cv, :root.light .np .cv.big { box-shadow: 0 2px 4px rgba(0,0,0,.14), 0 24px 56px -16px rgba(0,0,0,.35); }
+.cv img { transition: transform .45s var(--ease-apple), opacity .3s; }
+.card:hover .cv img { transform: scale(1.035); }
+.cv .letter { font-weight: 600; }
+/* the Studio shapes still apply when chosen: Square and Circle in Settings */
+body.st-cv-square .cv { border-radius: 0 !important; }
+body.st-cv-circle .cv { border-radius: 50% !important; }
+
+/* blocked songs keep their veil (the rule above removes every other filter on covers) */
+.cv.covered img { filter: blur(16px) brightness(.35) saturate(.6) !important; transform: scale(1.2); }
+/* a video frame standing in for a cover: crop its black bars until the album cover is found */
+.cv.frame img { transform: scale(1.34); }
+.card:hover .cv.frame img { transform: scale(1.38); }
+
+/* Made for you: full-colour cover, a tint of its own hue rising from below, a bold title */
+.cvbox:has(.mix-label) { border-radius: 10px; overflow: hidden; --hue: 215; }
+.cvbox:has(.mix-label) .cv { border-radius: 10px !important; box-shadow: none; }
+.mix-band { inset: 0; height: auto; top: 0; border-radius: inherit; pointer-events: none; z-index: 1;
+  background:
+    radial-gradient(120% 90% at 0% 100%, hsl(var(--hue) 85% 52% / .55), transparent 62%),
+    linear-gradient(180deg, hsl(var(--hue) 60% 40% / 0) 38%, hsl(var(--hue) 70% 14% / .86) 100%); }
+.mix-band::before { content: ''; position: absolute; left: 12px; top: 12px; width: 18px; height: 18px; border-radius: 50%; background: rgba(255,255,255,.9);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12c2.5 0 2.5-4 5-4s2.5 8 5 8 2.5-8 5-8 2.5 4 5 4' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / 80% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12c2.5 0 2.5-4 5-4s2.5 8 5 8 2.5-8 5-8 2.5 4 5 4' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E") center / 80% no-repeat; background: #fff; opacity: .9; }
+.mix-label { z-index: 2; left: 14px; right: 14px; bottom: 14px; font: 800 24px/1.04 var(--sans); letter-spacing: -0.034em; text-shadow: 0 1px 14px rgba(0,0,0,.35); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.cvbox:has(.mix-label) .fab { z-index: 3; }
+.cvbox:has(.mix-label) .more { z-index: 3; }
+
+/* ---------- Generated covers for playlists without a picture: a two-tone gradient from the name, with a soft sheen ---------- */
+.cv.gen { background:
+    radial-gradient(90% 70% at 18% 8%, hsl(var(--hue, 215) 80% 72% / .55), transparent 60%),
+    radial-gradient(80% 80% at 90% 100%, hsl(calc(var(--hue, 215) + 48) 75% 38% / .9), transparent 65%),
+    linear-gradient(150deg, hsl(var(--hue, 215) 55% 42%), hsl(calc(var(--hue, 215) + 30) 60% 22%)); color: rgba(255,255,255,.88); }
+.cv.gen svg.i { width: 42%; height: 42%; filter: drop-shadow(0 4px 14px rgba(0,0,0,.35)); opacity: .92; }
+.cv.gen .letter { color: rgba(255,255,255,.9); font-weight: 700; text-shadow: 0 2px 16px rgba(0,0,0,.3); }
+.cv.mosaic { gap: 1px; background: rgba(0,0,0,.4); }
+
+/* ---------- Accent: present, deep, never glaring — and gone when switched off ---------- */
+body:not(.st-acc-off) .nav.on { background: color-mix(in srgb, var(--acc) 24%, transparent); color: var(--text); }
+body:not(.st-acc-off) .nav.on svg { color: var(--acc); }
+body:not(.st-acc-off) .slider .fill { background: var(--acc); }
+body:not(.st-acc-off) .switch.on { background: var(--acc); }
+body:not(.st-acc-off) .switch.on::after { background: var(--on-acc, #fff); }
+body:not(.st-acc-off) .chip.on, body:not(.st-acc-off) .chip2.on { background: var(--acc); color: var(--on-acc, #fff); }
+body:not(.st-acc-off) .fab { background: var(--acc); color: var(--on-acc, #fff); box-shadow: 0 8px 22px -4px color-mix(in srgb, var(--acc) 60%, #000); }
+body:not(.st-acc-off) #bar { background-image: linear-gradient(180deg, color-mix(in srgb, var(--acc) 16%, transparent), color-mix(in srgb, var(--acc) 5%, transparent)); box-shadow: inset 0 1px 0 color-mix(in srgb, var(--acc) 38%, transparent); }
+body:not(.st-acc-off) .trow.cur, body:not(.st-acc-off) .mini.cur { background: color-mix(in srgb, var(--acc) 14%, transparent); }
+body:not(.st-acc-off) .trow.cur .t b, body:not(.st-acc-off) .mini.cur b, body:not(.st-acc-off) .lib-item.playing b { color: color-mix(in srgb, var(--acc) 70%, var(--text)); }
+body:not(.st-acc-off) #main { box-shadow: inset 0 160px 140px -120px color-mix(in srgb, var(--acc) 22%, transparent); }
+body.st-acc-off .eq i, body.st-acc-off .mix-band { background: var(--text); }
+
+/* ---------- Classic playlist covers: top rounded, bottom square, the accent bar along the foot ---------- */
+body.st-icon-old .cvbox:has(.mix-label) { border-radius: 10px 10px 0 0; }
+body.st-icon-old .cvbox:has(.mix-label) .cv { border-radius: 10px 10px 0 0 !important; }
+body.st-icon-old .mix-band { top: auto; inset: auto 0 0 0; height: 6px; border-radius: 0; background: var(--band, var(--acc)); }
+body.st-icon-old .mix-band::before { display: none; }
+body.st-icon-old .mix-label { font: 400 26px/1 'Instrument Serif', Georgia, serif; letter-spacing: 0; bottom: 14px; text-shadow: 0 2px 16px rgba(0,0,0,.6); }
+body.st-icon-old .cv.gen { background: var(--raise-2); color: var(--faint); }
+body.st-icon-old .cv.gen svg.i { width: 40%; height: 40%; filter: none; opacity: 1; }
+body.st-icon-old .card .cv { border-radius: 8px 8px 0 0 !important; }
+body.st-icon-old .cv.round, body.st-icon-old .artist-card .cv.ac { border-radius: 50% !important; }
+
+/* ---------- Change a playlist's cover ---------- */
+.cv.editable { cursor: pointer; }
+.cv.editable::before { content: 'Change cover'; position: absolute; inset: auto 0 0 0; z-index: 3; padding: 26px 0 12px; text-align: center; font: 600 13px var(--sans); color: #fff; background: linear-gradient(180deg, transparent, rgba(0,0,0,.65)); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.cv.editable:hover::before { opacity: 1; }
+.covered-edit { width: min(560px, 92vw); }
+.ce-top { display: flex; gap: 18px; align-items: flex-start; margin: 14px 0 10px; }
+.ce-prev { width: 168px; height: 168px; border-radius: 14px !important; flex: none; box-shadow: 0 2px 4px rgba(0,0,0,.3), 0 18px 40px -12px rgba(0,0,0,.6); }
+.ce-prev img { width: 100%; height: 100%; object-fit: cover; }
+.ce-side { flex: 1; min-width: 0; }
+.ce-lab { font: 600 12px var(--sans); color: var(--dim); margin: 12px 0 8px; }
+.ce-side .ce-lab { margin-top: 0; }
+.ce-sw { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+.ce-dot { aspect-ratio: 1; border-radius: 50%; border: 2px solid transparent; box-shadow: inset 0 0 0 1px rgba(255,255,255,.18); cursor: pointer; }
+.ce-dot.on { border-color: var(--text); }
+.ce-pick { display: flex; gap: 14px; margin-top: 12px; color: var(--dim); font-size: 12.5px; }
+.ce-pick label { display: inline-flex; align-items: center; gap: 6px; }
+.ce-pick input[type=color] { width: 30px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+.ce-gl { display: flex; flex-wrap: wrap; gap: 6px; }
+.ce-songs { display: flex; gap: 8px; flex-wrap: wrap; }
+.ce-song { width: 52px; height: 52px; padding: 0; border-radius: 8px; overflow: hidden; cursor: pointer; }
+.ce-song .cv { width: 100%; height: 100%; border-radius: 8px !important; }
+.ce-note { color: var(--dim); font-size: 12.5px; margin: 10px 0 0; }

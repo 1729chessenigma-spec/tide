@@ -8,7 +8,22 @@ const low = (v) => String(v ?? '').toLowerCase().normalize('NFKD').replace(/[̀-
 const clock = (s) => { s = Math.max(0, Math.floor(+s || 0)); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), r = String(s % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${r}` : `${m}:${r}`; };
 const lead = (artist) => String(artist || '').split(/\s*(?:,|&|\sfeat\.?\s|\sft\.?\s|\sx\s)\s*/i)[0].trim();
 const keyOf = (t) => low(t.title).replace(/\s*[([].*?[)\]]/g, '') + '|' + low(lead(t.artist));
-const shuffleArr = (a, seed = Math.random()) => { const b = a.slice(); let s = Math.floor(seed * 2 ** 31) || 7; for (let i = b.length - 1; i > 0; i--) { s = (s * 1103515245 + 12345) & 0x7fffffff; const j = s % (i + 1); [b[i], b[j]] = [b[j], b[i]]; } return b; };
+const rnd = (n) => { if (window.crypto && crypto.getRandomValues) { const u = new Uint32Array(1), lim = Math.floor(4294967296 / n) * n; do crypto.getRandomValues(u); while (u[0] >= lim); return u[0] % n; } return Math.floor(Math.random() * n); };
+const shuffleArr = (a, seed) => {
+  const b = a.slice();
+  if (seed !== undefined) { let s = Math.floor(seed * 2 ** 31) || 7; for (let i = b.length - 1; i > 0; i--) { s = (s * 1103515245 + 12345) & 0x7fffffff; const j = (s >>> 8) % (i + 1); [b[i], b[j]] = [b[j], b[i]]; } return b; }   // seeded: the daily mixes stay stable
+  for (let i = b.length - 1; i > 0; i--) { const j = rnd(i + 1); [b[i], b[j]] = [b[j], b[i]]; }   // a true Fisher–Yates on crypto randomness
+  // true randomness clumps (three songs by one artist in a row feels "not random"), so pull repeats apart where we can
+  const who = (t) => String((t && t.artist) || '').split(/\s*(?:,|&|\sfeat\.?\s|\sft\.?\s|\sx\s)\s*/i)[0].trim().toLowerCase();
+  for (let i = 1; i < b.length; i++) {
+    if (!who(b[i]) || who(b[i]) !== who(b[i - 1])) continue;
+    for (let k = 1; k < Math.min(b.length - i, 14); k++) {
+      const j = i + k, x = who(b[j]), y = who(b[i]);
+      if (x !== who(b[i - 1]) && x !== who(b[i + 1]) && y !== who(b[j - 1]) && (j + 1 >= b.length || y !== who(b[j + 1]))) { [b[i], b[j]] = [b[j], b[i]]; break; }
+    }
+  }
+  return b;
+};
 const uid = () => Math.random().toString(36).slice(2, 10);
 const ago = (t) => { const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' d ago'; };
 
@@ -120,6 +135,12 @@ function dbg(what, info) {
   dbgBuf.push(new Date().toISOString().slice(11, 23) + ' ' + what + ' ' + JSON.stringify(info || {}));
   clearTimeout(dbgTimer); dbgTimer = setTimeout(() => { const lines = dbgBuf.splice(0); Native.call('log', { lines }).catch(() => {}); }, 400);
 }
+// Search results carry small covers (quick to load); the song that plays is given its sharp one.
+function sharpArt(t) {
+  if (!t || !t.art) return t;
+  const art = String(t.art).replace(/=w\d+-h\d+[^&/]*$/, '=w1200-h1200-l100-rj').replace(/=s\d+[^&/]*$/, '=s1200');
+  return art === t.art ? t : { ...t, art };
+}
 async function playList(list, index = 0, origin = null, { shuffle = Q.shuffle } = {}) {
   if (!list.length) return;
   Radio.fresh = true;
@@ -131,7 +152,7 @@ async function playList(list, index = 0, origin = null, { shuffle = Q.shuffle } 
 async function start(again = false) {
   if (!again) S.refoundKey = '';
   setTimeout(() => document.querySelectorAll('.opening').forEach((x) => x.classList.remove('opening')), 6000);
-  const t = Q.list[Q.index]; if (!t) return;
+  let t = Q.list[Q.index]; if (!t) return;
   if (isBlocked(t)) {      // blocked: never played, whatever queued it
     dbg('blocked, skipped', { title: t.title, artist: t.artist });
     if (Q.index < Q.list.length - 1) { Q.index++; start(); return; }
@@ -139,6 +160,7 @@ async function start(again = false) {
     toast('That song is blocked'); return;
   }
   const turn = ++playTurn;
+  t = sharpArt(t); Q.list[Q.index] = t;
   S.cur = t; S.finding = true; S.live = false; S.expected = ''; S.position = 0; S.duration = t.duration || 0; S.stamp = Date.now(); S.ad = false;
   // A song whose YouTube Music id is already known starts first and draws after; otherwise show the "finding" state now.
   const fast = !!(t.videoId || (D.resolved && D.resolved[keyOf(t)]));
@@ -391,7 +413,7 @@ const sameArtist = (a, b) => { const x = low(lead(a || '')).replace(/\s*-\s*topi
 const trackFrom = (s) => ({ title: s.title, artist: s.artist || '', album: s.album || '', art: hiRes(s.art || ''), duration: +s.duration || 0, videoId: s.video, adopted: true });
 /// Follow and show whatever YouTube Music is playing now (its autoplay radio, or a song started on its own page).
 function adoptPlaying(s) {
-  const t = trackFrom(s);
+  const t = sharpArt(trackFrom(s));
   S.cur = t; S.expected = s.video; S.playingVideo = s.video; S.startedAt = Date.now(); S.finding = false; S.live = true; PL.odd = 0;
   S.duration = t.duration; S.position = +s.position || 0; S.stamp = Date.now(); S.playing = s.playing !== false;
   const here = Q.list[Q.index];
@@ -401,7 +423,7 @@ function adoptPlaying(s) {
 /// The video Tide opened turned out to be a different song: show the real one in its place (the list's own entry,
 /// e.g. in Liked Songs, is left untouched).
 function showTruth(s) {
-  const t = trackFrom(s), was = S.cur;
+  const t = sharpArt(trackFrom(s)), was = S.cur;
   S.cur = t; if (Q.list[Q.index]) Q.list[Q.index] = t;
   if (was && D.history[0] && keyOf(D.history[0].t) === keyOf(was) && Date.now() - D.history[0].at < 15 * 60_000) D.history.shift();
   render.bar(); render.panel(); markRows(); lyrics.load(t); remember(t); link.now();
@@ -413,6 +435,14 @@ Native.on('command', (c) => {
   else if (a === 'seek' && S.cur && isFinite(+c.t)) seek(Math.max(0, +c.t));
   else if (a === 'search' && c.q) { go('search'); setTimeout(() => runSearch(c.q), 50); }
   else if (a === 'playsong' && c.q) { const [title, artist] = String(c.q).split('|'); playList([{ title, artist: artist || '' }], 0); }
+  else if ((a === 'playtrack' || a === 'queuetrack') && c.t) {
+    // A song picked in Forma's island search: played now, or put next in the queue.
+    let t = null; try { t = JSON.parse(c.t); } catch (_) {}
+    if (!t || !t.title) return;
+    t = { title: String(t.title), artist: String(t.artist || ''), album: String(t.album || ''), art: String(t.art || ''), duration: +t.duration || 0, ...(t.videoId ? { videoId: String(t.videoId) } : {}) };
+    if (a === 'playtrack' || !S.cur) playList([t], 0);
+    else { Q.list.splice(Q.index + 1, 0, t); render.panel(); render.bar(); if (typeof toast === 'function') toast('Plays next: ' + t.title); }
+  }
 });
 
 // ---------- Listening, kept ----------
@@ -490,8 +520,10 @@ const homeList = () => { const r = recent(); return r.length ? r : shown(D.taste
 // ---------- Artwork (iTunes Search — no login, like Forma) ----------
 const ART = { cache: {}, pending: new Set(), queue: [], running: 0, timer: 0 };
 const cleanTitle = (t) => String(t || '').replace(/\s*[\(\[][^)\]]*(official|lyric|audio|video|visuali[sz]er|remaster|explicit|clean|hd|4k|mv)[^)\]]*[\)\]]/gi, '').replace(/\s*[-–]\s*topic$/i, '').trim();
+/// A YouTube video frame (letterboxed, often with a channel logo) stands in for a cover until the real album cover is found.
+const isFrame = (u) => /i\.ytimg\.com\/vi(_webp)?\//.test(String(u || ''));
 function needArt(t) {
-  if (!t || t.art || !t.title) return;
+  if (!t || (t.art && !isFrame(t.art)) || !t.title) return;
   const k = keyOf(t), hit = ART.cache[k];
   const miss = D.noArt && D.noArt[k]; if (miss && Date.now() - miss < 7 * 86_400_000) return;
   if (hit !== undefined) { if (hit) t.art = hit; return; }
@@ -510,7 +542,7 @@ function pumpArt() {
     const t = ART.queue.shift(); ART.running++;
     lookupArt(t.title, t.artist).then((url) => {
       ART.cache[keyOf(t)] = url || '';
-      if (url) { t.art = url; const k = keyOf(t); for (const x of [...D.taste.tracks, ...D.liked, ...D.playlists.flatMap((p) => p.tracks), ...D.history.map((h) => h.t), ...Q.list]) if (x && !x.art && keyOf(x) === k) x.art = url; }
+      if (url) { t.art = url; const k = keyOf(t); for (const x of [...D.taste.tracks, ...D.liked, ...D.playlists.flatMap((p) => p.tracks), ...D.history.map((h) => h.t), ...Q.list]) if (x && (!x.art || isFrame(x.art)) && keyOf(x) === k) x.art = url; }
       else { D.noArt = D.noArt || {}; D.noArt[keyOf(t)] = Date.now(); const ks = Object.keys(D.noArt); if (ks.length > 800) for (const x of ks.slice(0, 200)) delete D.noArt[x]; }
       save();
     })
@@ -546,7 +578,7 @@ async function lookupArt(title, artist) {
 /// without redrawing the page under the pointer. Only the library list and the bar are redrawn, a beat later.
 function artLanded(t) {
   const k = keyOf(t), who = low(lead(t.artist));
-  const fill = (box) => { if (!box || box.querySelector('img')) return; box.innerHTML = `<img src="${esc(t.art)}" alt="" decoding="async">`; box.classList.remove('mosaic'); };
+  const fill = (box) => { const im = box && box.querySelector('img'); if (!box || (im && !isFrame(im.getAttribute('src')))) return; box.classList.remove('frame'); box.innerHTML = `<img src="${esc(t.art)}" alt="" decoding="async">`; box.classList.remove('mosaic'); };
   document.querySelectorAll('[data-k]').forEach((el) => { if (el.dataset.k === k) fill(el.querySelector('.cv')); });
   document.querySelectorAll('[data-aa]').forEach((el) => { if (el.dataset.aa === who) fill(el.querySelector('.cv')); });
   clearTimeout(ART.timer);
@@ -569,7 +601,9 @@ function artistPhoto(a) {
 function hiRes(url) {
   let u = String(url || '');
   if (!/^https:\/\//.test(u)) return u;
-  if (/googleusercontent\.com|ggpht\.com/.test(u)) u = u.replace(/=(w\d+-h\d+|s\d+)[^/]*$/, '=w1200-h1200-l90-rj');
+  if (/=w120-h120-/.test(u)) return u;   // a search result's thumbnail: kept small (the song gets its sharp cover when played)
+  if (/googleusercontent\.com|ggpht\.com/.test(u)) u = u.replace(/=(w\d+-h\d+|s\d+)[^/]*$/, '=w1000-h1000-l90-rj');
+  else if (/mzstatic\.com/.test(u)) u = u.replace(/\/\d+x\d+(bb|cc|sr)?\.(jpg|png|webp)$/, '/1000x1000bb.jpg');
   else if (/i\.ytimg\.com\/vi\//.test(u)) u = u.replace(/\/(default|mqdefault|sddefault|hq720)\.jpg.*$/, '/hqdefault.jpg');
   else if (/i\.scdn\.co\/image\//.test(u)) u = u.replace(/ab67616d0000(4851|1e02)/, 'ab67616d0000b273').replace(/ab6761610000(f178|5174)/, 'ab6761610000e5eb');
   return u;
@@ -577,8 +611,8 @@ function hiRes(url) {
 function cover(src, { cls = '', label = '', mosaic = null, liked = false, round = false, gray = false } = {}) {
   if (liked) return `<span class="cv liked ${cls}">${icon('heart', true)}</span>`;
   if (!src && mosaic && mosaic.length >= 4) return `<span class="cv mosaic ${cls}">${mosaic.slice(0, 4).map((m) => `<img src="${esc(hiRes(m))}" alt="" loading="lazy">`).join('')}</span>`;
-  if (!src) return `<span class="cv ${cls}${round ? ' round' : ''}">${label ? `<span class="letter">${esc(label.slice(0, 1).toUpperCase())}</span>` : icon('note')}</span>`;
-  return `<span class="cv ${cls}${round ? ' round' : ''}${gray ? ' gray' : ''}"><img src="${esc(hiRes(src))}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.f){this.remove()}else{this.dataset.f=1;this.src='${esc(src)}'}"></span>`;
+  if (!src) return `<span class="cv gen ${cls}${round ? ' round' : ''}" style="--hue:${[...String(label || cls)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 11)}">${label ? `<span class="letter">${esc(label.slice(0, 1).toUpperCase())}</span>` : icon('note')}</span>`;
+  return `<span class="cv ${cls}${round ? ' round' : ''}${gray ? ' gray' : ''}${isFrame(src) ? ' frame' : ''}"><img src="${esc(hiRes(src))}" alt="" loading="lazy" decoding="async" onerror="if(this.dataset.f){this.remove()}else{this.dataset.f=1;this.src='${esc(src)}'}"></span>`;
 }
 const mosaicOf = (tracks) => [...new Set(tracks.map((t) => t.art).filter(Boolean))].slice(0, 4);
 
@@ -692,7 +726,7 @@ function markRows() {
 // ---------- Pages ----------
 const greeting = () => { const h = new Date().getHours(); return h < 5 ? 'Late night' : h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 const topBar = (extra = '') => `<div class="page-top"><button class="circle" data-act="back" ${View.back.length ? '' : 'disabled'} aria-label="Back">${icon('back')}</button><button class="circle" data-act="fwd" ${View.fwd.length ? '' : 'disabled'} aria-label="Forward">${icon('fwd')}</button><span style="flex:1"></span>${extra}</div>`;
-const card = (open, art, title, sub, { round = false, mix = false, label = '', mosaic = null } = {}) => `<div class="card" data-open="${esc(open)}"${open.startsWith('artist:') ? ` data-aa="${esc(low(lead(open.slice(7))))}"` : ''} role="button" tabindex="0"><div class="cvbox">${open.startsWith('artist:') ? moreBtn('artist', '', open.slice(7)) : ''}${cover(art, { label: label || title, round, gray: mix, mosaic })}${mix ? `<span class="mix-label">${esc(label)}</span><span class="mix-band"></span>` : ''}<button class="fab" data-playc="${esc(open)}" aria-label="Play ${esc(title)}">${icon('play')}</button></div><b>${esc(title)}</b><small>${esc(sub)}</small></div>`;
+const card = (open, art, title, sub, { round = false, mix = false, label = '', mosaic = null } = {}) => `<div class="card" data-open="${esc(open)}"${open.startsWith('artist:') ? ` data-aa="${esc(low(lead(open.slice(7))))}"` : ''} role="button" tabindex="0"><div class="cvbox"${mix ? ` style="--hue:${[...String(title)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7)}"` : ''}>${open.startsWith('artist:') ? moreBtn('artist', '', open.slice(7)) : ''}${cover(art, { label: label || title, round, gray: mix, mosaic })}${mix ? `<span class="mix-label">${esc(label)}</span><span class="mix-band"></span>` : ''}<button class="fab" data-playc="${esc(open)}" aria-label="Play ${esc(title)}">${icon('play')}</button></div><b>${esc(title)}</b><small>${esc(sub)}</small></div>`;
 const coveredCover = (t) => cover(t.art, { label: t.title, cls: 'covered' }).replace(/<\/span>$/, '<span class="veil">⊘</span></span>');
 const unseen = (t) => isBlocked(t) && !(View.reveal && View.reveal.has(keyOf(t)));
 const moreBtn = (kind, t, a = '') => `<button class="more" data-more="${kind}" data-t="${esc(t || '')}" data-a="${esc(a)}" aria-label="More options" title="Not interested, block…">⋯</button>`;
@@ -1322,8 +1356,6 @@ setInterval(() => { if (S.playing) link.now(); }, 5000);
 // A palette: surfaces (bg → raise-2), text tones and an accent. `dark` false makes a light theme.
 const pal = (id, name, dark, bg, base, raise, raise2, text, dim, faint, acc) => ({ id, name, dark, bg, base, raise, raise2, text, dim, faint, acc });
 const THEMES = [
-  { ...pal('nothing', 'Nothing', 1, '#000000', '#0a0a0a', '#121212', '#1b1b1b', '#ffffff', '#9b9b9b', '#5c5c5c', '#d71921'), hw: 1 },
-  { ...pal('tenine', 'Pocket', 0, '#e7e5e0', '#f4f3ef', '#ecebe6', '#e0ded8', '#121212', '#6f6d66', '#9a988f', '#ff5a14'), hw: 1 },
   pal('glass', 'Liquid Glass', 1, '#0a0b1a', '#12142a', '#1b1e3a', '#262a4d', '#ffffff', '#c3c8e6', '#7f86ad', '#ffffff'),
   pal('mono', 'Monochrome', 1, '#070707', '#0c0c0c', '#141414', '#1b1b1b', '#f3f3f0', '#a3a39e', '#66665f', '#e9e7e1'),
   pal('obsidian', 'Obsidian', 1, '#000000', '#000000', '#0d0d0d', '#171717', '#ffffff', '#9a9a9a', '#5a5a5a', '#ffffff'),
@@ -1375,16 +1407,16 @@ const GRADS = [
 const BG = () => ({ kind: 'none', grad: 'aurora', image: '', blur: 0, dim: 20, glass: 42, ...(D.settings.bg || {}) });
 function applyTheme() {
   const t = paletteOf(D.settings.theme || 'mono'), root = document.documentElement, st = root.style;
-  const acc = t.hw || (!D.settings.coverAccent && D.settings.accent) ? (t.hw ? t.acc : D.settings.accent) : t.acc;
+  const acc = accOff() ? (t.dark ? '#d6d6d6' : '#3b3b3b') : !D.settings.coverAccent && D.settings.accent ? D.settings.accent : t.acc;
   const alpha = (c, a) => { const [r, g, b] = hex2(c); return `rgba(${r}, ${g}, ${b}, ${a})`; };
   const vars = { '--bg': t.bg, '--base': t.base, '--raise': t.raise, '--raise-2': t.raise2, '--text': t.text, '--dim': t.dim, '--faint': t.faint, '--acc': acc, '--acc-soft': alpha(acc, t.dark ? 0.15 : 0.12),
     '--line': t.dark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.08)', '--line-2': t.dark ? 'rgba(255,255,255,0.13)' : 'rgba(0,0,0,0.16)' };
   for (const [k, v] of Object.entries(vars)) st.setProperty(k, v);
-  root.dataset.theme = ''; root.classList.toggle('light', !t.dark); root.classList.toggle('liquid', t.id === 'glass'); root.classList.toggle('hw', !!t.hw); root.dataset.hw = t.id;
+  root.dataset.theme = ''; root.classList.toggle('light', !t.dark); root.classList.toggle('liquid', t.id === 'glass');
   st.setProperty('color-scheme', t.dark ? 'dark' : 'light');
-  st.setProperty('--serif', t.hw ? "'Helvetica Neue', Helvetica, Arial, 'Liberation Sans', system-ui, sans-serif" : { sans: 'var(--sans)', mono: 'var(--mono)' }[D.settings.font] || "'Instrument Serif', 'New York', Georgia, serif");
+  st.setProperty('--serif', { sans: 'var(--sans)', mono: 'var(--mono)' }[D.settings.font] || "'Instrument Serif', 'New York', Georgia, serif");
   accFor = '';
-  if (D.settings.coverAccent && lastCover && !t.hw) accent(lastCover);
+  if (!accOff() && (D.settings.coverAccent || D.settings.accent) && lastCover) accent(lastCover);
   paintBackdrop();
 }
 /// The picture behind everything: a gradient, the playing cover (blurred), or a photo of your own. Panels turn to frosted glass over it.
@@ -1410,21 +1442,30 @@ function paintBackdrop() {
   el.style.setProperty('--bg-dim', String((dim || 0) / 100)); el.style.setProperty('--bg-dim-rgb', light ? '255,255,255' : '0,0,0');
 }
 let accFor = '', lastCover = '';
+const accOff = () => !!(D.studio && D.studio.acc === 'off');
+/// A colour from a cover, deepened and softened so it reads as an accent, not as a glare: mid lightness, moderate saturation.
+function mutedTone(r, g, b, dark) {
+  r /= 255; g /= 255; b /= 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0, s = 0, l = (mx + mn) / 2;
+  if (d) { s = d / (1 - Math.abs(2 * l - 1)); h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360; }
+  s = Math.min(0.62, Math.max(0.34, s * 0.9)); l = dark ? 0.56 : 0.42;
+  const f = (n) => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return [f(0), f(8), f(4)];
+}
 function accent(src) {
   if (!src) return; const coverChanged = lastCover !== src; lastCover = src; if (coverChanged && (BG().kind === 'art' || document.documentElement.classList.contains('liquid'))) paintBackdrop();
-  if (!D.settings.coverAccent || src === accFor || document.documentElement.classList.contains('hw')) return; accFor = src;
+  const own = !D.settings.coverAccent && D.settings.accent;   // a chosen accent still takes a little of the cover's colour
+  if (accOff() || (!D.settings.coverAccent && !own) || src === accFor) return; accFor = src;
   const img = new Image(); img.crossOrigin = 'anonymous';
   img.onload = () => {
     try {
       const c = document.createElement('canvas'); c.width = c.height = 24; const x = c.getContext('2d'); x.drawImage(img, 0, 0, 24, 24);
       const d = x.getImageData(0, 0, 24, 24).data; let r = 0, g = 0, b = 0, n = 0;
       for (let i = 0; i < d.length; i += 4) { const mx = Math.max(d[i], d[i + 1], d[i + 2]), mn = Math.min(d[i], d[i + 1], d[i + 2]); const w = (mx - mn) / 255 + 0.05; r += d[i] * w; g += d[i + 1] * w; b += d[i + 2] * w; n += w; }
-      r /= n; g /= n; b /= n;
-      // Lifted to a soft, light tone so it reads on black.
-      const mx = Math.max(r, g, b) || 1, lift = 225 / mx; r = Math.min(245, r * lift); g = Math.min(245, g * lift); b = Math.min(245, b * lift);
-      const avg = (r + g + b) / 3; r = avg + (r - avg) * 0.85; g = avg + (g - avg) * 0.85; b = avg + (b - avg) * 0.85;
-      document.documentElement.style.setProperty('--acc', `rgb(${r | 0}, ${g | 0}, ${b | 0})`);
-      document.documentElement.style.setProperty('--acc-soft', `rgba(${r | 0}, ${g | 0}, ${b | 0}, 0.16)`);
+      let [R, G, B] = mutedTone(r / n, g / n, b / n, !document.documentElement.classList.contains('light'));
+      if (own) { const [or, og, ob] = hex2(D.settings.accent); R = or * 0.72 + R * 0.28; G = og * 0.72 + G * 0.28; B = ob * 0.72 + B * 0.28; }
+      document.documentElement.style.setProperty('--acc', `rgb(${R | 0}, ${G | 0}, ${B | 0})`);
+      document.documentElement.style.setProperty('--acc-soft', `rgba(${R | 0}, ${G | 0}, ${B | 0}, 0.22)`);
     } catch { /* a cover that can't be read keeps the quiet white */ }
   };
   img.src = hiRes(src);
@@ -1599,7 +1640,7 @@ document.addEventListener('input', (e) => {
     else { D.settings.custom = { ...(D.settings.custom || { bg: '#101418', acc: '#8ab4ff' }), [t.dataset.pick === 'cbg' ? 'bg' : 'acc']: t.value }; D.settings.theme = 'custom'; }
     applyTheme(); save(); return;
   }
-  if (t.dataset && t.dataset.slide) { D.settings.bg = { ...BG(), [t.dataset.slide]: +t.value }; paintBackdrop(); save(); return; } if (e.target.id === 'q') { View.query = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(e.target.value), 200); } });
+  if (t.dataset && t.dataset.slide) { D.settings.bg = { ...BG(), [t.dataset.slide]: +t.value }; paintBackdrop(); save(); return; } if (e.target.id === 'q') { View.query = e.target.value; clearTimeout(searchTimer); searchTimer = setTimeout(() => runSearch(e.target.value), 110); } });
 let dragging = null;
 document.addEventListener('pointerdown', (e) => {
   const s = e.target.closest('#seek, #vol'); if (!s || (s.id === 'seek' && (!S.cur || S.ad))) return;
@@ -1626,7 +1667,7 @@ function act(a, b) {
     case 'repeat': Q.repeat = Q.repeat === 'off' ? 'all' : Q.repeat === 'all' ? 'one' : 'off'; render.bar(); break;
     case 'mute': setVolume(S.volume > 0 ? 0 : D.settings.lastVolume || 0.8); if (S.volume) D.settings.lastVolume = S.volume; break;
     case 'like-cur': like(S.cur); render.panel(); break;
-    case 'more-cur': { if (S.cur) { const r = b.getBoundingClientRect(); songMenu(S.cur, r.left, r.top - 8); } break; }
+    case 'more-cur': { if (S.cur) { const r = b.getBoundingClientRect(); openMenu(menuItems('song', S.cur.title, S.cur.artist), r.left, r.top - 8); } break; }
     case 'lyrics': if (D.settings.panel && View.panelTab === 'np') D.settings.panel = false; else { D.settings.panel = true; View.panelTab = 'np'; } save(); render.panel(); render.bar(); break;
     case 'queue': if (D.settings.panel && View.panelTab === 'queue') D.settings.panel = false; else { D.settings.panel = true; View.panelTab = 'queue'; } save(); render.panel(); render.bar(); break;
     case 'panel': D.settings.panel = false; save(); render.panel(); render.bar(); break;

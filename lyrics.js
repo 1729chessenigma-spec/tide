@@ -23,6 +23,12 @@
     if (want === got) n += 50;
     else if ((got.startsWith(want + ' ') || want.startsWith(got + ' ')) && Math.min(want.length, got.length) >= 4) n += 24;
     else return null;
+    // A song in another script gets its words in that script: an entry that is all Latin letters is an English
+    // translation or a romanisation, not the lyrics.
+    if (/[\u0400-\u04FF\u0590-\u06FF\u0900-\u0DFF\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/.test(t.title + ' ' + t.artist)) {
+      const text = rec.plainLyrics || rec.syncedLyrics || '', letters = text.replace(/[^\p{L}]/gu, '');
+      if (letters.length > 40) { const lat = (letters.match(/[A-Za-z]/g) || []).length / letters.length; if (lat > 0.9) n -= 70; else n += 15; }
+    }
     const mine = names(t.artist), theirs = names(rec.artistName), all = fold(rec.artistName);
     const artistOk = !mine.length || mine.some((a) => theirs.some((b) => a === b || a.includes(b) || b.includes(a)) || all.includes(a));
     n += !mine.length ? 0 : artistOk ? 30 : -45;
@@ -31,7 +37,7 @@
     // A live take's words and timing aren't the studio song's, and the other way round.
     const a = kinds(t.title), b = kinds(rec.trackName);
     n -= 32 * (a.filter((k) => !b.includes(k)).length + b.filter((k) => !a.includes(k)).length);
-    if (rec.syncedLyrics) n += 12;
+    if (rec.syncedLyrics) { n += 12; if (dur && dur > 30) { const m = String(rec.syncedLyrics).match(/\[(\d+):(\d+)(?:\.\d+)?\][^\[]*$/); if (m && +m[1] * 60 + +m[2] > dur + 3) n -= 30; } }
     // Without the right artist, only a length that matches makes it believable.
     if (!artistOk && !(gap !== null && gap <= 2)) return null;
     return n;
@@ -46,15 +52,50 @@
   const qs = (o) => Object.entries(o).filter(([, v]) => v).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
   const picks = () => D.lyricPick || (D.lyricPick = {});
   const offsets = () => D.lyricOffset || (D.lyricOffset = {});
+  const scales = () => D.lyricScale || (D.lyricScale = {});
   const trim = (o) => { const k = Object.keys(o); if (k.length > 600) for (const x of k.slice(0, k.length - 500)) delete o[x]; };
 
+
+  // A second library. LRCLIB is thin on Asian music, and many English-titled songs there are covers filed under the
+  // wrong artist; NetEase has timed lyrics for most of it, filed under the singer who actually sings this version.
+  const CREDIT = /^\s*(作词|作曲|编曲|制作人|词|曲|歌手|演唱|混音|母带|吉他|贝斯|鼓|Lyrics|Composer|Arranger|Producer|Written)\s*[:：]/i;
+  async function netease(title, artist, dur, want) {
+    try {
+      const q = (title + ' ' + artist).trim();
+      const hdr = { Referer: 'https://music.163.com/', Cookie: 'appver=2.7.1.198277; os=pc' };
+      const r = await Native.call('fetch', { url: 'https://music.163.com/api/search/get/web?csrf_token=&type=1&offset=0&total=true&limit=8&s=' + encodeURIComponent(q), headers: hdr }).catch(() => null);
+      if (!r || r.status !== 200) return [];
+      const songs = (JSON.parse(r.body).result || {}).songs || [];
+      const mine = names(artist);
+      const fits = songs.filter((x) => {
+        const theirs = (x.artists || []).map((a) => fold(a.name).replace(/[^\p{L}\p{N}]+/gu, ' ').trim());
+        const okArtist = !mine.length || mine.some((a) => theirs.some((b) => a === b || a.includes(b) || b.includes(a)));
+        const d = (x.duration || x.dt || 0) / 1000, okDur = !dur || !d || Math.abs(d - dur) <= 8;
+        return okArtist && okDur;
+      }).slice(0, 3);
+      const out = [];
+      await Promise.all(fits.map(async (x) => {
+        const l = await Native.call('fetch', { url: 'https://music.163.com/api/song/lyric?lv=1&kv=1&tv=-1&id=' + x.id, headers: hdr }).catch(() => null);
+        if (!l || l.status !== 200) return;
+        let lrc = ''; try { lrc = (JSON.parse(l.body).lrc || {}).lyric || ''; } catch (_) {}
+        const lines = parse(lrc).filter((ln) => ln.text && !CREDIT.test(ln.text));
+        if (lines.length < 4) return;
+        const synced = lines.map((ln) => '[' + String(Math.floor(ln.t / 60)).padStart(2, '0') + ':' + (ln.t % 60).toFixed(2).padStart(5, '0') + ']' + ln.text).join('\n');
+        const names2 = [x.name, ...(x.alias || []), ...(x.transNames || [])].filter(Boolean);
+        const trackName = names2.find((n) => bare(n) === want) || x.name;
+        out.push({ id: 'ne' + x.id, trackName, artistName: (x.artists || []).map((a) => a.name).join(', '), albumName: (x.album || {}).name || '', duration: (x.duration || x.dt || 0) / 1000, syncedLyrics: synced, plainLyrics: lines.map((ln) => ln.text).join('\n'), source: 'NetEase' });
+      }));
+      return out;
+    } catch (_) { return []; }
+  }
+
   Object.assign(lyrics, {
-    cands: [], rec: null, track: null, offset: 0, usedDur: 0, timed: true,
+    cands: [], rec: null, track: null, offset: 0, scale: 1, anchor: null, usedDur: 0, timed: true,
     /// The length of what is actually playing (the player's own word), else the catalogue's.
     dur() { return S.cur && this.track && keyOf(S.cur) === this.key && S.duration > 20 && !S.ad ? S.duration : (this.track && this.track.duration) || 0; },
     async load(t) {
       const key = keyOf(t); if (key === this.key) return;
-      Object.assign(this, { key, lines: [], plain: '', state: 'loading', active: -1, cands: [], rec: null, track: t, usedDur: 0, offset: +offsets()[key] || 0 });
+      Object.assign(this, { key, lines: [], plain: '', state: 'loading', active: -1, cands: [], rec: null, track: t, usedDur: 0, offset: +offsets()[key] || 0, scale: +scales()[key] || 1, anchor: null });
       this.draw();
       const title = songTitle(t).replace(/\s*[([][^)\]]*[)\]]/g, ' ').replace(/\s+/g, ' ').trim() || t.title, artist = lead(t.artist);
       const chosen = picks()[key];
@@ -72,6 +113,9 @@
         add(a); add(b);
         // A name the catalogue files differently (a video's title, a featured artist): the title alone.
         if (!rank([...seen.values()], t, this.dur()).length) { add(await get('https://lrclib.net/api/search?' + qs({ track_name: title }))); if (this.key !== key) return; }
+        // Still nothing believable (or only a weak match): the second library.
+        const best = rank([...seen.values()], t, this.dur())[0];
+        if (!best || best.n < 95) { add(await netease(title, artist, this.dur(), bare(songTitle(t)))); if (this.key !== key) return; }
       }
       this.cands = [...seen.values()];
       this.choose();
@@ -102,6 +146,28 @@
       if (!this.track || this.state === 'loading' || !S.cur || keyOf(S.cur) !== this.key) return;
       const d = this.dur(); if (d && Math.abs(d - this.usedDur) > 1.5) this.choose();
     },
+    /// Tap the instant a new line is sung: the line whose start is nearest now is lined up with it (a tap is ~0.25 s late).
+    syncNow() {
+      if (this.state !== 'synced' || !S.cur || S.ad || !this.lines.length) { toast('Sync works on timed lyrics while a song plays'); return; }
+      const R = posNow() - 0.25; let best = -1, gap = 1e9;
+      this.lines.forEach((ln, i) => { const d = Math.abs(this.at(ln.t) - R); if (d < gap) { gap = d; best = i; } });
+      if (best < 0 || gap > 7) { toast('Tap Sync right when a line begins'); return; }
+      const a = this.anchor, T = this.lines[best].t;
+      if (a && Math.abs(R - a.R) >= 25 && Math.abs(T - a.T) >= 20) {
+        // Second tap, well apart from the first: both the start and the pace are now known.
+        const sc = (R - a.R) / (T - a.T);
+        if (sc > 0.9 && sc < 1.1) { this.scale = Math.round(sc * 10000) / 10000; this.offset = Math.max(-30, Math.min(30, Math.round((a.R - a.T * this.scale) * 10) / 10)); this.anchor = null; }
+        else { this.anchor = { R, T }; this.scale = 1; this.offset = Math.max(-30, Math.min(30, Math.round((R - T) * 10) / 10)); }
+      } else {
+        this.scale = a && Math.abs(R - a.R) < 25 ? this.scale : this.scale;
+        this.offset = Math.max(-30, Math.min(30, Math.round((R - T * (this.scale || 1)) * 10) / 10));
+        this.anchor = { R, T };
+      }
+      if (this.offset) offsets()[this.key] = this.offset; else delete offsets()[this.key];
+      if (this.scale && this.scale !== 1) scales()[this.key] = this.scale; else delete scales()[this.key];
+      trim(offsets()); trim(scales()); save(); this.follow && this.follow(true); this.draw && 0;
+      toast(this.anchor ? `Synced here. Tap again near the end of the song to fix the pace too` : `Synced: start and pace fixed${this.scale !== 1 ? ' (' + (this.scale > 1 ? '+' : '') + ((this.scale - 1) * 100).toFixed(2) + '%)' : ''}`);
+    },
     nudge(by) {
       this.offset = Math.max(-15, Math.min(15, Math.round((this.offset + by) * 10) / 10));
       if (this.offset) offsets()[this.key] = this.offset; else delete offsets()[this.key];
@@ -115,12 +181,14 @@
       this.state = 'loading'; this.rec = null; this.choose();
     },
     /// Where the song is, for the lyrics: the player's place, moved by this song's nudge.
-    pos() { return posNow() + 0.25 - this.offset; },
+    pos() { return (posNow() + 0.25 - this.offset) / (this.scale || 1); },
+    /// When, in the song, a line really sounds.
+    at(t) { return t * (this.scale || 1) + this.offset; },
     text() { return this.state === 'synced' ? this.lines.map((l) => l.text).join('\n') : this.plain; },
     tools() {
       if (S.ad || this.state === 'loading' || !this.track) return '';
       const has = this.state === 'synced' || this.state === 'plain';
-      return `<span class="lyr-tools">${this.state === 'synced' ? `<button data-ly="early" title="Lyrics are late: show them earlier">−</button><button data-ly="late" title="Lyrics are early: show them later">+</button>` : ''}${has ? '<button data-ly="copy" title="Copy the lyrics">Copy</button>' : ''}<button data-ly="fix" title="Choose other lyrics for this song">${has ? 'Wrong lyrics?' : 'Find lyrics'}</button></span>`;
+      return `<span class="lyr-tools">${this.state === 'synced' ? `<button data-ly="early" title="Lyrics are late: show them earlier">−</button><button data-ly="late" title="Lyrics are early: show them later">+</button><button data-ly="sync" title="Tap the moment a new line is sung and the lyrics line up with it (T)">Sync</button>` : ''}${has ? '<button data-ly="copy" title="Copy the lyrics">Copy</button>' : ''}<button data-ly="fix" title="Choose other lyrics for this song">${has ? 'Wrong lyrics?' : 'Find lyrics'}</button></span>`;
     },
     html() {
       const head = `<b>Lyrics${this.tools()}</b>`;
@@ -173,13 +241,19 @@
     if (b) {
       e.stopPropagation();
       const k = b.dataset.ly;
-      if (k === 'early') lyrics.nudge(-0.5); else if (k === 'late') lyrics.nudge(0.5); else if (k === 'fix') lyrics.fix();
+      if (k === 'sync') lyrics.syncNow(); else if (k === 'early') lyrics.nudge(-0.5); else if (k === 'late') lyrics.nudge(0.5); else if (k === 'fix') lyrics.fix();
       else if (k === 'copy') Native.call('copy', { text: lyrics.text() }).then(() => toast('Lyrics copied'), () => toast('Could not copy'));
       return;
     }
     // A timed line takes the song to it.
     const line = e.target.closest('#lyr p[data-t]');
-    if (line && !S.ad && S.cur) seek(Math.max(0, +line.dataset.t + lyrics.offset));
+    if (line && !S.ad && S.cur) seek(Math.max(0, lyrics.at(+line.dataset.t)));
   });
   window.TideLyrics = { score, rank, bare, songTitle };
 })();
+
+// T: the lyrics line up with the line being sung right now.
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 't' || e.metaKey || e.ctrlKey || e.altKey || (e.target.matches && e.target.matches('input, textarea, [contenteditable]'))) return;
+  if (lyrics.state === 'synced' && S.cur) { e.preventDefault(); lyrics.syncNow(); }
+});

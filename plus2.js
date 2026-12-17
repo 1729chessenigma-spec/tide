@@ -37,6 +37,8 @@
   const SPARK = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v4M12 16.5v4M3.5 12h4M16.5 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18"/></svg>';
   render.bar = function () {
     _bar();
+    // Once: Mini view (and a closed panel) set by a stray C key while typing is undone, so the panel is back.
+    if (!CF().panelFix1) { CF().panelFix1 = 1; CF().miniView = false; CF().panel = true; save(); setTimeout(() => render.panel(), 0); }
     document.body.classList.toggle('mini-view', !!CF().miniView);   // your saved choice arrives after this file loads
     const l = $('#bar [data-act="lyrics"]');
     if (l && !$('#bar .x-tools')) l.insertAdjacentHTML('beforebegin', `<button class="icon-btn x-tools" data-act="tools" title="Speed and loop" aria-label="Speed and loop" aria-haspopup="menu">${icon('sliders')}<b class="tool-badge" hidden></b></button>`);
@@ -213,7 +215,7 @@
         <div><b>Fade in when resuming</b><button class="chip2${CF().fadeIn !== false ? ' on' : ''}" data-p2="fade">${CF().fadeIn !== false ? 'On' : 'Off'}</button></div>
         <div><b>Spread artists apart when shuffling</b><button class="chip2${CF().spaced !== false ? ' on' : ''}" data-p2="spaced">${CF().spaced !== false ? 'On' : 'Off'}</button></div>
         <div><b>Daily goal</b><span>${[0, 30, 60, 120].map((m) => `<button class="chip2${g === m ? ' on' : ''}" data-p2="goal" data-v="${m}">${m ? m + ' min' : 'Off'}</button>`).join('')}${g ? `<small class="muted"> Today: ${todayMin()} of ${g} min</small>` : ''}</span></div>
-        <div><b>Mini view (hides the sidebar and panel)</b><button class="chip2${CF().miniView ? ' on' : ''}" data-p2="compact">${CF().miniView ? 'On' : 'Off'}</button></div>
+        <div><b>Mini view (hides the sidebar and panel) · ⌘⌥M</b><button class="chip2${CF().miniView ? ' on' : ''}" data-p2="compact">${CF().miniView ? 'On' : 'Off'}</button></div>
         <div><b>Smart playlist</b><button class="chip2" data-p2="smart">Create…</button></div>
         <div><b>Your library</b><button class="chip2" data-p2="csv">Copy as CSV</button></div>
         ${Object.keys(tags).length ? `<div><b>Your tags</b><span>${Object.entries(tags).sort((a, b) => b[1] - a[1]).map(([k, n]) => `<button class="chip2" data-p2="tag" data-v="${esc2(k)}">#${esc2(k)} ${n}</button>`).join('')}</span></div>` : ''}
@@ -236,10 +238,11 @@
   document.addEventListener('keydown', (e) => {
     if (e.target.matches && e.target.matches('input, textarea')) return;
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { if (undoClear()) e.preventDefault(); return; }
+    // Mini view is Command-Option-M now: a lone C (easily typed while the search box redraws) changed the layout.
+    if (e.metaKey && e.altKey && e.code === 'KeyM') { e.preventDefault(); setCompact(!document.body.classList.contains('mini-view')); return; }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === ',') cycleRate(-1); else if (e.key === '.') cycleRate(1);
     else if (e.key === 'a' || e.key === 'A') loopStep();
-    else if (e.key === 'c' || e.key === 'C') setCompact(!document.body.classList.contains('mini-view'));
   });
   if (rate() !== 1) setTimeout(sendRate, 3500);
   render.bar();

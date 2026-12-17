@@ -1,0 +1,88 @@
+/* Tide, set in the manner of swift.org: black ground with hairline structure, SF type with SF Mono for the small
+   technical detail, and Swift orange kept for the few places that mean "yours" or "now": the heart, the play head,
+   focus and the selected page. Loaded last. Turn it off in Settings → Swift look. */
+:root:not(.swift-off) {
+  --sw-a: #ff9f43; --sw-b: #f05138;
+  --sw-grad: linear-gradient(135deg, var(--sw-a), var(--sw-b));
+  --sw-line: rgba(255, 255, 255, 0.09);
+  --sw-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --bg: #050505;
+  --raise: #101010;
+  --line: rgba(255, 255, 255, 0.08);
+}
+:root:not(.swift-off) ::selection { background: rgba(240, 81, 56, 0.38); }
+:root:not(.swift-off) :focus-visible { outline: 2px solid var(--sw-b); outline-offset: 2px; border-radius: 6px; }
+
+/* ---------- the heart: always readable, unmistakable when liked ---------- */
+:root:not(.swift-off) [data-act="like-cur"], :root:not(.swift-off) .lk, :root:not(.swift-off) [data-f="like"] {
+  width: 36px; height: 36px; border-radius: 50%; color: rgba(255, 255, 255, 0.62);
+  transition: color .15s, transform .2s cubic-bezier(.3, 1.6, .5, 1), background .15s;
+}
+:root:not(.swift-off) [data-act="like-cur"] svg.i, :root:not(.swift-off) .lk svg.i, :root:not(.swift-off) [data-f="like"] svg.i { width: 22px; height: 22px; stroke-width: 1.9; }
+:root:not(.swift-off) [data-act="like-cur"]:hover, :root:not(.swift-off) .lk:hover, :root:not(.swift-off) [data-f="like"]:hover { color: #fff; background: rgba(255, 255, 255, 0.08); transform: scale(1.08); }
+:root:not(.swift-off) [data-act="like-cur"]:active, :root:not(.swift-off) .lk:active, :root:not(.swift-off) [data-f="like"]:active { transform: scale(.9); }
+:root:not(.swift-off) [data-act="like-cur"].on, :root:not(.swift-off) .lk.on, :root:not(.swift-off) [data-f="like"].on { color: var(--sw-b); }
+:root:not(.swift-off) [data-act="like-cur"].on svg.i, :root:not(.swift-off) .lk.on svg.i, :root:not(.swift-off) [data-f="like"].on svg.i { filter: drop-shadow(0 0 7px rgba(240, 81, 56, 0.55)); }
+:root:not(.swift-off) .pop svg.i { animation: swHeart .46s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes swHeart { 0% { transform: scale(.55); } 55% { transform: scale(1.35); } 100% { transform: scale(1); } }
+/* in a list the outline is there all the time (it used to appear only on hover) */
+:root:not(.swift-off) .trow .lk { opacity: .55; }
+:root:not(.swift-off) .trow:hover .lk { opacity: 1; }
+:root:not(.swift-off) .trow .lk.on { opacity: 1; }
+:root:not(.swift-off) #bar [data-act="like-cur"] { width: 40px; height: 40px; }
+
+/* ---------- surfaces: hairlines, not shadows ---------- */
+:root:not(.swift-off) #side .side-block, :root:not(.swift-off) #main, :root:not(.swift-off) #panel { box-shadow: 0 0 0 1px var(--sw-line); }
+:root:not(.swift-off) #bar { box-shadow: 0 -1px 0 var(--sw-line); }
+:root:not(.swift-off) .card { border-radius: 14px; box-shadow: 0 0 0 1px transparent; transition: background .2s, box-shadow .2s; }
+:root:not(.swift-off) .card:hover { background: var(--raise); box-shadow: 0 0 0 1px var(--sw-line); }
+:root:not(.swift-off) .card .cv { border-radius: 10px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 24px rgba(0, 0, 0, 0.35); }
+
+/* ---------- navigation: the page you are on is marked in orange ---------- */
+:root:not(.swift-off) .nav { position: relative; border-radius: 10px; }
+:root:not(.swift-off) .nav.on { background: rgba(255, 255, 255, 0.07); }
+:root:not(.swift-off) .nav.on::before { content: ''; position: absolute; left: -8px; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; background: var(--sw-grad); }
+:root:not(.swift-off) .nav.on svg { color: var(--sw-b) !important; }
+:root:not(.swift-off) .brand svg { color: var(--sw-b); }
+
+/* ---------- buttons ---------- */
+:root:not(.swift-off) .btn:not(.ghost):not(.small) { background: var(--sw-grad); color: #fff; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.28) inset, 0 6px 18px rgba(240, 81, 56, 0.28); }
+:root:not(.swift-off) .btn:not(.ghost):not(.small):hover { transform: translateY(-1px); }
+:root:not(.swift-off) .btn.ghost { border-color: rgba(255, 255, 255, 0.18); }
+:root:not(.swift-off) .btn.ghost:hover { border-color: var(--sw-b); color: #fff; }
+:root:not(.swift-off) .chip.on { background: #fff; color: #000; }
+/* the big play button on a playlist or album page */
+:root:not(.swift-off) .head .fab, :root:not(.swift-off) .actions .fab, :root:not(.swift-off) .head [data-act="play-c"] { background: var(--sw-grad); color: #fff; box-shadow: 0 8px 22px rgba(240, 81, 56, 0.35); }
+
+/* ---------- playback: the play head is orange, like a caret in Xcode ---------- */
+:root:not(.swift-off) .slider .fill { background: var(--sw-grad); }
+:root:not(.swift-off) .slider:hover .fill { background: var(--sw-grad); }
+:root:not(.swift-off) .slider .track { height: 4px; background: rgba(255, 255, 255, 0.14); }
+:root:not(.swift-off) .slider .knob { background: #fff; box-shadow: 0 0 0 2px rgba(240, 81, 56, 0.55); }
+:root:not(.swift-off) .trow.cur .t b, :root:not(.swift-off) .trow.cur .t { color: var(--sw-b); }
+
+/* ---------- type: SF for reading, SF Mono for the small technical detail ---------- */
+:root:not(.swift-off) .head small.kind { font-family: var(--sw-mono); font-size: 11px; font-weight: 500; letter-spacing: .02em; color: var(--sw-b); text-transform: none; }
+:root:not(.swift-off) .head small.kind::before { content: '// '; color: rgba(255, 255, 255, 0.28); }
+:root:not(.swift-off) .trow .n, :root:not(.swift-off) .trow .d, :root:not(.swift-off) .pb-prog, :root:not(.swift-off) .thead { font-family: var(--sw-mono); font-size: 11.5px; font-weight: 400; letter-spacing: 0; color: var(--faint); }
+:root:not(.swift-off) .thead { border-bottom: 1px solid var(--sw-line); }
+:root:not(.swift-off) .shelf-head h2, :root:not(.swift-off) h2 { letter-spacing: -0.028em; }
+:root:not(.swift-off) h1.greet, :root:not(.swift-off) .set h1 { font-size: 40px; letter-spacing: -0.034em; }
+:root:not(.swift-off) h1.greet em { color: var(--sw-b); }
+:root:not(.swift-off) .head h1 { letter-spacing: -0.04em; }
+:root:not(.swift-off) kbd { font-family: var(--sw-mono); font-size: 11px; border: 1px solid var(--sw-line); border-bottom-width: 2px; border-radius: 5px; background: rgba(255, 255, 255, 0.04); padding: 1px 5px; }
+:root:not(.swift-off) code { font-family: var(--sw-mono); font-size: 12.5px; background: rgba(255, 255, 255, 0.06); border-radius: 5px; padding: 1px 6px; }
+
+/* ---------- settings: quiet rows with hairline dividers, orange switches ---------- */
+:root:not(.swift-off) .set section { border-bottom: 1px solid var(--sw-line); }
+:root:not(.swift-off) .switch.on { background: var(--sw-grad); }
+:root:not(.swift-off) .switch.on::after { background: #fff; }
+:root:not(.swift-off) .set h3 { font-weight: 600; }
+
+/* ---------- small touches ---------- */
+:root:not(.swift-off) ::-webkit-scrollbar { width: 10px; height: 10px; }
+:root:not(.swift-off) ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.14); border-radius: 10px; border: 3px solid transparent; background-clip: content-box; }
+:root:not(.swift-off) ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.26); background-clip: content-box; border: 3px solid transparent; }
+:root:not(.swift-off) #jamchip i { background: var(--sw-b); box-shadow: 0 0 0 3px rgba(240, 81, 56, 0.2); }
+/* the play button on a page header kept being squeezed into an oval by the row it sits in */
+:root:not(.swift-off) .head .fab, :root:not(.swift-off) .actions .fab { flex: 0 0 52px; width: 52px; height: 52px; min-width: 52px; border-radius: 50%; }

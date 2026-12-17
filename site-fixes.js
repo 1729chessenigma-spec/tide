@@ -14,6 +14,12 @@
     });
     document.querySelectorAll('.welcome p').forEach((p) => { if (/no ads in the way/i.test(p.textContent)) p.textContent = SAY.welcome; });
   }
+  // Phones: the bottom bar had no room for "Your stats" (it was cut to "Your st…").
+  const phone = window.matchMedia('(max-width: 700px)');
+  function shorten() { document.querySelectorAll('#side [data-go="stats"] span').forEach((x) => { const want = phone.matches ? 'Stats' : 'Your stats'; if (x.textContent !== want) x.textContent = want; }); }
+  const side = document.getElementById('side');
+  if (side) { let r2 = 0; new MutationObserver(() => { cancelAnimationFrame(r2); r2 = requestAnimationFrame(shorten); }).observe(side, { childList: true, subtree: true }); }
+  phone.addEventListener && phone.addEventListener('change', shorten); shorten();
   const page = document.getElementById('page');
   if (page) { let raf = 0; new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fix); }).observe(page, { childList: true, subtree: true }); }
   fix();

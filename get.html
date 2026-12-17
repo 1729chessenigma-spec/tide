@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Get Tide</title><meta name="description" content="Install Tide on your Mac or Windows PC with one line, or play it in your browser."><meta name="theme-color" content="#050505"><link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#050505;color:#f3f3f0;font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;padding:24px}
+main{width:min(660px,100%)}
+h1{font-size:36px;letter-spacing:-.03em;margin:0 0 6px;font-weight:700}h1 i{font-style:normal;color:#f05138}
+p{color:#a3a39e;margin:0 0 22px}
+.tabs{display:inline-flex;gap:4px;padding:4px;border-radius:12px;background:#111;box-shadow:0 0 0 1px rgba(255,255,255,.09);margin-bottom:18px}
+.tabs button{border:0;border-radius:9px;padding:8px 18px;font:600 14px inherit;color:#a3a39e;background:none;cursor:pointer}
+.tabs button.on{background:#f3f3f0;color:#000}
+.cmd{display:flex;gap:10px;background:#101010;border-radius:14px;box-shadow:0 0 0 1px rgba(255,255,255,.1);padding:6px 6px 6px 16px}
+code{flex:1;min-width:0;overflow-x:auto;white-space:nowrap;align-self:center;font:13px ui-monospace,"Cascadia Mono",Menlo,monospace;padding:10px 0}
+.cmd button{border:0;border-radius:10px;padding:0 18px;font:600 14px -apple-system,"Segoe UI",system-ui,sans-serif;background:linear-gradient(135deg,#ff9f43,#f05138);color:#fff;cursor:pointer}
+ol{color:#a3a39e;padding-left:20px;margin:22px 0 0}li{margin:6px 0}b{color:#f3f3f0;font-weight:600}
+small{display:block;margin-top:22px;color:#66665f}a{color:#a3a39e}
+[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Get Tide<i>.</i></h1>
+<p>One line in a terminal. Tide installs and opens with no security warning. Or just <a href="/">play it in your browser</a>.</p>
+<div class="tabs"><button id="tm">Mac</button><button id="tw">Windows</button></div>
+<section id="mac"><div class="cmd"><code id="cm"></code><button data-c="cm">Copy</button></div>
+<ol><li>Open <b>Terminal</b> (⌘ Space, type Terminal).</li><li>Paste with <b>⌘ V</b>, press <b>Return</b>.</li><li>If macOS asks about controlling Spotify (for Jam sync), choose <b>OK</b>.</li></ol>
+<small><a href="install.sh">View the script</a> · <a href="Tide-Mac.zip">Download the zip</a> (macOS will then ask you to approve it in Privacy &amp; Security → Open Anyway)</small></section>
+<section id="win" hidden><div class="cmd"><code id="cw"></code><button data-c="cw">Copy</button></div>
+<ol><li>Press <b>Start</b>, type <b>PowerShell</b>, press <b>Enter</b>.</li><li>Paste with <b>Ctrl V</b> (or right-click) and press <b>Enter</b>.</li><li>Tide installs to your user folder, adds a Start menu entry and opens.</li></ol>
+<small id="wn"><a href="install.ps1">View the script</a>. If Windows shows “Smart App Control blocked this app”, that is a Windows 11 setting that blocks all unsigned apps; turn it off in Windows Security → App &amp; browser control.</small></section>
+</main>
+<script>
+// Where the Windows zip is kept: the site can't hold a file this big, so it lives on GitHub Releases.
+var WIN_URL = '';   // e.g. https://github.com/<you>/<repo>/releases/download/windows/Tide-Windows-1.1.0.zip
+var o = location.origin, $ = function (i) { return document.getElementById(i); };
+$('cm').textContent = 'curl -fsSL ' + o + '/install.sh | sh -s ' + o;
+$('cw').textContent = WIN_URL ? "$env:TIDE_URL='" + WIN_URL + "'; irm " + o + "/install.ps1 | iex" : 'The Windows download is not set up yet.';
+function show(w) { $('mac').hidden = w; $('win').hidden = !w; $('tm').className = w ? '' : 'on'; $('tw').className = w ? 'on' : ''; }
+$('tm').onclick = function () { show(false); }; $('tw').onclick = function () { show(true); };
+show(/Win/i.test(navigator.platform));
+document.querySelectorAll('[data-c]').forEach(function (b) { b.onclick = async function () { var t = $(b.dataset.c).textContent; try { await navigator.clipboard.writeText(t); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Press Ctrl/⌘ C'; } setTimeout(function () { b.textContent = 'Copy'; }, 1800); }; });
+</script></body></html>

@@ -46,7 +46,7 @@
   // ---------- Focus view: the song, large, with its lyrics ----------
   const Focus = {
     el: null, sig: '', line: -2,
-    sigNow() { const t = S.cur; return t ? [keyOf(t), lyrics.state, lyrics.lines.length, S.playing, isLiked(t), S.ad].join('|') : ''; },
+    sigNow() { const t = S.cur; return t ? [keyOf(t), lyrics.state, lyrics.lines.length, S.playing, isLiked(t), S.ad, window.__tideTranslate && window.__tideTranslate.has() ? 'tr' : ''].join('|') : ''; },
     open() {
       if (this.el) return;
       if (!S.cur) return toast('Play something first');
@@ -57,7 +57,7 @@
         const k = a.dataset.f;
         if (k === 'x') this.close(); else if (k === 'toggle') toggle(); else if (k === 'next') next(); else if (k === 'prev') prev();
         else if (k === 'like') { like(S.cur); render.panel(); burst(a); }
-        else if (k === 'line') seek(Math.max(0, +a.dataset.t + (lyrics.offset || 0)));
+        else if (k === 'line') seek(Math.max(0, lyrics.at ? lyrics.at(+a.dataset.t) : +a.dataset.t + (lyrics.offset || 0)));
         else if (k === 'seek' && S.duration && !S.ad) { const b = a.getBoundingClientRect(); seek(Math.max(0, Math.min(1, (e.clientX - b.left) / b.width)) * S.duration); }
         this.tick();
       });
@@ -68,8 +68,9 @@
     draw() {
       const el = this.el, t = S.cur; if (!el) return; if (!t) return this.close();
       this.sig = this.sigNow(); this.line = -2;
-      const ly = lyrics.state === 'synced' ? lyrics.lines.map((l, i) => `<p data-f="line" data-t="${l.t}" data-l="${i}">${esc(l.text) || '♪'}</p>`).join('')
-        : lyrics.state === 'plain' ? lyrics.plain.split('\n').map((l) => `<p class="plain">${esc(l) || '&nbsp;'}</p>`).join('')
+      const TL = (window.__tideTranslate && window.__tideTranslate.lines()) || [], sm = (i) => (TL[i] ? `<small class="tr">${esc(TL[i])}</small>` : '');
+      const ly = lyrics.state === 'synced' ? lyrics.lines.map((l, i) => `<p data-f="line" data-t="${l.t}" data-l="${i}">${esc(l.text) || '♪'}${sm(i)}</p>`).join('')
+        : lyrics.state === 'plain' ? lyrics.plain.split('\n').map((l, i) => `<p class="plain">${esc(l) || '&nbsp;'}${sm(i)}</p>`).join('')
         : `<p class="none">${S.ad ? 'Back after the ad.' : lyrics.state === 'loading' ? 'Finding lyrics…' : lyrics.state === 'instrumental' ? '♪ Instrumental' : 'No lyrics found for this song.'}</p>`;
       const nx = Q.list[Q.index + 1] || S.ytmUp[0];
       el.innerHTML = `<div class="f-bg"${t.art && !S.ad ? ` style="background-image:url('${esc(t.art)}')"` : ''}></div>
@@ -316,7 +317,11 @@
       const pad = (v) => { v = String(v || '').slice(0, 128); return v.length < 2 ? v + ' ' : v; };
       const a = { type: 2, status_display_type: 2, details: pad(t.title), state: pad(t.artist ? 'by ' + t.artist : 'on Tide'), timestamps: dur ? { start: Math.round(start), end: Math.round(start + dur * 1000) } : { start: Math.round(start) } };
       if (/^https:\/\//.test(t.art || '') && t.art.length <= 256) a.assets = { large_image: t.art, large_text: pad(t.album || 'Tide') };
-      if (/^[\w-]{6,20}$/.test(vid) && this.cfg().along !== false) { const url = 'https://music.youtube.com/watch?v=' + vid; a.buttons = [{ label: 'Listen along', url }]; a.details_url = url; }
+      if (this.cfg().along !== false) {
+        const room = window.TideListen && TideListen.hostLink ? TideListen.hostLink() : '';   // hosting a room: friends join it live, in sync
+        const url = room || (/^[\w-]{6,20}$/.test(vid) ? 'https://music.youtube.com/watch?v=' + vid : '');   // otherwise: the same song, not synced
+        if (url) { a.buttons = [{ label: 'Listen along', url }]; a.details_url = url; }
+      }
       return a;
     },
     tick(force) {
@@ -341,7 +346,7 @@
     },
     settings() {
       const c = this.cfg();
-      return `<section><div><h3>Discord</h3><p>Shows “Listening to <i>the song</i>” on your Discord profile, with the cover, the artist, how far along it is, and a <b>Listen along</b> button that opens the same song for your friends. Discord’s desktop app has to be open on this computer.</p></div><button class="switch${c.on ? ' on' : ''}" data-dc="on" role="switch" aria-checked="${!!c.on}" aria-label="Discord"></button></section>
+      return `<section><div><h3>Discord</h3><p>Shows “Listening to <i>the song</i>” on your Discord profile, with the cover, the artist, how far along it is, and a <b>Listen along</b> button. While you’re hosting a listen-along room, it opens your live room; otherwise it opens the same song for your friends. Discord’s desktop app has to be open on this computer.</p></div><button class="switch${c.on ? ' on' : ''}" data-dc="on" role="switch" aria-checked="${!!c.on}" aria-label="Discord"></button></section>
       ${c.on ? `<section class="wide"><div><div class="field"><input id="dc-id" inputmode="numeric" placeholder="Application ID (numbers)" value="${esc(c.id)}" spellcheck="false"><button class="btn ghost small" data-act="open" data-url="https://discord.com/developers/applications">Open Discord’s developer page</button></div>
         <p class="note" id="dc-status" style="margin-top:8px">${esc(this.say())}</p>
         <details class="adv"${c.id ? '' : ' open'}><summary>One-time setup (a minute)</summary><ol class="steps"><li>On Discord’s developer page, choose <b>New Application</b> and name it <b>Tide</b>. The name is what your profile says: “Listening to … on Tide”.</li><li>Copy its <b>Application ID</b> (General Information) and paste it above.</li><li>In Discord, check <b>Settings ▸ Activity Privacy ▸ Share your detected activities with others</b> is on.</li></ol></details>

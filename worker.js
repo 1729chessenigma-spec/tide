@@ -1,6 +1,7 @@
-// Tide on the web: song search (YouTube Data API, key kept as a secret), a small allow-listed fetch proxy, and
-// listen-along rooms (one Durable Object per room, WebSockets kept in sync).
-const FETCH_HOSTS = new Set(['lrclib.net', 'itunes.apple.com', 'translate.googleapis.com']);
+// Tide on the web: song search (Apple + Deezer + Wikipedia, ranked by how many people play a song), song links that show
+// as cards in Discord and other apps, a small allow-listed fetch proxy, and listen-along rooms (one Durable Object per room).
+const FETCH_HOSTS = new Set(['lrclib.net', 'itunes.apple.com', 'translate.googleapis.com', 'clients5.google.com', 'api.deezer.com', 'en.wikipedia.org', 'music.163.com']);
+const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
 
 const iso = (d) => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
@@ -14,40 +15,181 @@ export function toTrack(item, detail) {
   const th = sn.thumbnails || {};
   return { title, artist, album: '', art: (th.high || th.medium || th.default || {}).url || '', duration: iso(detail && detail.contentDetails && detail.contentDetails.duration), videoId: item.id && (item.id.videoId || item.id) };
 }
-const norm = (x) => String(x || '').toLowerCase().replace(/\s*[(\[].*?[)\]]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const fold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const norm = (x) => fold(x).replace(/\s*[(\[].*?[)\]]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const words = (x) => fold(x).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const lead = (a) => String(a || '').split(/\s*(?:,|&|\sfeat\.?\s|\sft\.?\s|\sx\s|\swith\s)\s*/i)[0].trim();
+const tidy = (t) => String(t || '').replace(/\s*[(\[][^)\]]*[)\]]/g, '').replace(/\s+-\s+.*$/, '').replace(/"/g, '').trim();
 const VERSION = /\b(slowed|reverb|sped[\s-]?up|nightcore|8d|karaoke|instrumental|cover|remix|live|acoustic|bass[\s-]?boost(ed)?|1[\s-]?hour|loop|tiktok|mashup)\b/i;
-/// Finding songs costs nothing: Apple's public catalogue search, no key, cached for a day. YouTube is asked only when a
+const SOFT = /\b(live|remix|acoustic|demo|session|version|edit|sped|cover|stripped|unplugged|karaoke|slowed|reverb|nightcore|lofi|lo-fi|instrumental|piano|tribute)\b/i;
+const within = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise((ok) => setTimeout(() => ok(null), ms))]);
+const getJson = async (url, ms = 3500, headers = {}) => {
+  const r = await within(fetch(url, { headers: { 'user-agent': BROWSER_UA, accept: 'application/json', ...headers } }), ms);
+  if (!r || !r.ok) return null;
+  try { return await r.json(); } catch { return null; }
+};
+
+const appleSearch = async (q, n = 25) => {
+  const j = await getJson('https://itunes.apple.com/search?' + new URLSearchParams({ term: q, media: 'music', entity: 'song', limit: String(n) }));
+  return j && j.results ? j.results.filter((x) => x.trackName && x.artistName).map((x) => ({ title: x.trackName, artist: x.artistName, album: x.collectionName || '', art: (x.artworkUrl100 || '').replace('100x100bb', '600x600bb'), duration: Math.round((x.trackTimeMillis || 0) / 1000), videoId: '', year: String(x.releaseDate || '').slice(0, 4) })) : null;
+};
+const deezerTrack = (x) => ({ title: x.title_short || x.title, artist: (x.artist || {}).name || '', album: (x.album || {}).title || '', art: (x.album || {}).cover_xl || (x.album || {}).cover_big || '', duration: x.duration || 0, videoId: '', year: '', rank: x.rank || 0 });
+const deezerSearch = async (q, n = 25) => {
+  const j = await getJson('https://api.deezer.com/search?' + new URLSearchParams({ q, limit: String(n) }));
+  return j && !j.error && j.data ? j.data.filter((x) => x.title && x.artist).map(deezerTrack) : null;
+};
+/// How many people play one exact song, from Deezer ("rank": about 1,000 for a deep cut, a million or more for a hit).
+const deezerRank = async (t) => {
+  const j = await getJson('https://api.deezer.com/search?' + new URLSearchParams({ q: `artist:"${tidy(lead(t.artist))}" track:"${tidy(t.title)}"`, limit: '4' }), 2800);
+  if (!j || !j.data || !j.data.length) return 0;
+  const w = norm(tidy(t.title)), m = j.data.find((d) => norm(tidy(d.title)) === w) || j.data[0];
+  return m && norm((m.artist || {}).name).includes(norm(lead(t.artist)).slice(0, 5)) ? m.rank || 0 : 0;
+};
+/// Wikipedia has a page for most famous songs and says what they are the theme of: "sasageyo" -> "Shinzo wo Sasageyo!".
+const wikiAlias = async (q) => {
+  const qw = norm(q).split(' ').filter((w) => w.length > 2); if (!qw.length) return [];
+  const one = async (term) => {
+    const j = await getJson('https://en.wikipedia.org/w/api.php?' + new URLSearchParams({ action: 'query', list: 'search', format: 'json', srlimit: '8', srprop: 'snippet', srsearch: term }), 3200);
+    return ((j && j.query && j.query.search) || []).map((x) => ({ x, sn: String(x.snippet || '').replace(/<[^>]+>/g, '').replace(/&quot;/g, '"').replace(/&amp;/g, '&') }));
+  };
+  const [a, b] = await Promise.all([one(q + ' opening theme song'), one(q + ' song')]);
+  const isSong = ({ x, sn }) => /\((?:[^)]*\s)?(?:song|single)\)$/i.test(x.title) || /\bis (?:a|the) (?:\d{4} )?(?:song|single)\b/i.test(sn);
+  const seen = new Set(), out = [];
+  for (const it of [...a.filter((i) => isSong(i) && /opening|theme|soundtrack|ending/i.test(i.sn) && qw.some((w) => norm(i.sn).includes(w))), ...b.filter((i) => isSong(i) && qw.some((w) => norm(i.x.title).includes(w)))]) {
+    if (seen.has(it.x.title)) continue; seen.add(it.x.title);
+    const m = it.sn.match(/\bby ([^.,;"]+?)(?: for | from | as | that | which |\.|,|$)/i);
+    out.push({ title: it.x.title.replace(/\s*\([^)]*\)$/, '').replace(/^"|"$/g, ''), artist: m ? m[1].trim() : '' });
+  }
+  return out.slice(0, 2);
+};
+const popS = (rank) => rank > 0 ? Math.max(0, Math.min(1, (Math.log10(rank) - 3) / 3)) : 0;   // 1k plays -> 0, 1M -> 1
+
+/// Finding songs costs nothing: Apple's catalogue and Deezer's, asked together, then ranked by how many people play each
+/// song, so the real one comes first and covers and remixes follow. Cached for an hour. YouTube is asked only when a
 /// song is actually played, once per song for everyone (the answer is remembered for good in the Resolver).
+export function rankSongs(q, { apple, dz, alias, ranks }) {
+  const qn = norm(q), qw = words(q).split(' ').filter((w) => w.length > 1);
+  const cand = new Map();
+  const put = (t, src, pos, n, extra = {}) => {
+    const k = norm(t.title) + '|' + norm(lead(t.artist)); if (!norm(t.title)) return;
+    const e = cand.get(k) || { t, ap: -1, dz: -1, alias: 0, rank: 0 };
+    if (!e.t.art && t.art) e.t = { ...e.t, art: t.art };
+    if (!e.t.album && t.album) e.t = { ...e.t, album: t.album };
+    if (!e.t.year && t.year) e.t = { ...e.t, year: t.year };
+    if (!e.t.duration && t.duration) e.t = { ...e.t, duration: t.duration };
+    const sc = 1 - pos / Math.max(1, n);
+    if (src === 'ap') e.ap = Math.max(e.ap, sc); else if (src === 'dz') e.dz = Math.max(e.dz, sc); else e.alias = Math.max(e.alias, sc);
+    if (t.rank) e.rank = Math.max(e.rank, t.rank);
+    cand.set(k, e);
+  };
+  (apple || []).forEach((t, i) => put(t, 'ap', i, apple.length));
+  (dz || []).forEach((t, i) => put(t, 'dz', i, dz.length));
+  (alias || []).forEach((t, i) => put(t, 'alias', i, alias.length));
+  for (const e of cand.values()) { const r = ranks && ranks.get(norm(e.t.title) + '|' + norm(lead(e.t.artist))); if (r && !e.rank) e.rank = r; }
+  const soft = SOFT.test(q);
+  const scored = [...cand.values()].map((e) => {
+    const hay = words(e.t.title + ' ' + e.t.artist + ' ' + e.t.album), hit = qw.length ? qw.filter((w) => hay.includes(w)).length / qw.length : 0;
+    const pop = e.rank ? popS(e.rank) : 0.3;
+    const rel = Math.max(e.ap, 0) * 0.25 + Math.max(e.dz, 0) * 0.2 + hit * 0.3 + (norm(e.t.title) === qn ? 0.3 : 0);
+    const pen = (!soft && SOFT.test(e.t.title + ' ' + e.t.album) ? 0.5 : 0) + (qw.length && hit === 0 && !e.alias ? 3 : 0);
+    return { e, s: 6 * pop + rel + 2.8 * e.alias - pen };
+  }).sort((a, b) => b.s - a.s);
+  // one version of each song: a cover of it is the same title by someone less played, so it drops out of the top
+  const seenTitle = new Set(), out = [];
+  for (const { e } of scored) {
+    const tk = norm(e.t.title);
+    if (out.length < 16 && seenTitle.has(tk)) continue;
+    seenTitle.add(tk);
+    const { rank: _r, ...t } = e.t; out.push({ ...t, ...(e.rank ? { plays: e.rank } : {}) });
+  }
+  return out.slice(0, 30);
+};
 async function search(q, ctx, env) {
   q = String(q || '').trim().slice(0, 120); if (q.length < 2) return [];
-  const cache = caches.default, key = new Request('https://tide.cache/s?q=' + encodeURIComponent(q.toLowerCase()));
+  const cache = caches.default, key = new Request('https://tide.cache/s2?q=' + encodeURIComponent(q.toLowerCase()));
   const hit = await cache.match(key); if (hit) return hit.json();
-  const seen = new Set(); let list = null, why = '';
-  const UA = { 'user-agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15', accept: 'application/json' };
-  try {
-    const r = await fetch('https://itunes.apple.com/search?' + new URLSearchParams({ term: q, media: 'music', entity: 'song', limit: '30' }), { headers: UA });
-    if (r.ok) list = ((await r.json()).results || []).filter((x) => x.trackName && x.artistName).map((x) => ({ title: x.trackName, artist: x.artistName, album: x.collectionName || '', art: (x.artworkUrl100 || '').replace('100x100bb', '600x600bb'), duration: Math.round((x.trackTimeMillis || 0) / 1000), videoId: '', year: String(x.releaseDate || '').slice(0, 4) }));
-    else why = 'itunes ' + r.status;
-  } catch (e) { why = 'itunes ' + e.message; }
-  if (!list) { // Apple sometimes refuses shared cloud addresses: Deezer's public search is the fallback
-    try {
-      const r = await fetch('https://api.deezer.com/search?' + new URLSearchParams({ q, limit: '30' }), { headers: UA });
-      if (r.ok) { const j = await r.json(); if (j.error) why += ' deezer ' + (j.error.message || j.error.type); else list = (j.data || []).filter((x) => x.title && x.artist).map((x) => ({ title: x.title_short || x.title, artist: x.artist.name, album: (x.album || {}).title || '', art: (x.album || {}).cover_xl || (x.album || {}).cover_big || '', duration: x.duration || 0, videoId: '', year: '' })); }
-      else why += ' deezer ' + r.status;
-    } catch (e) { why += ' deezer ' + e.message; }
+  const [apple, dz, wk] = await Promise.all([appleSearch(q), deezerSearch(q), wikiAlias(q).catch(() => [])]);
+  let aliasList = [];
+  if (wk.length) {   // a nickname found: look the real title up in both catalogues
+    const got = await Promise.all(wk.map(async (w) => { const qq = (w.title + ' ' + w.artist).trim(); const [a, d] = await Promise.all([appleSearch(qq, 6), deezerSearch(qq, 6)]); return [...(d || []), ...(a || [])].find((t) => norm(t.title) === norm(w.title)) || (d || [])[0] || (a || [])[0] || null; }));
+    aliasList = got.filter(Boolean);
   }
-  if (!list && env && env.YT_KEY) { // last resort: YouTube's own search (costs quota, so only when both catalogues fail)
-    try {
-      const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({ part: 'snippet', type: 'video', videoCategoryId: '10', maxResults: '15', q, key: env.YT_KEY })), j = await r.json();
-      if (r.ok) list = (j.items || []).map((i) => toTrack(i)).filter((t) => t.title);
-      else why += ' youtube ' + ((j.error && j.error.message) || r.status);
-    } catch (e) { why += ' youtube ' + e.message; }
+  if (!apple && !dz && !aliasList.length) {
+    let why = 'Apple and Deezer did not answer';
+    if (env && env.YT_KEY) { // last resort: YouTube's own search (costs quota, so only when both catalogues fail)
+      try {
+        const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + new URLSearchParams({ part: 'snippet', type: 'video', videoCategoryId: '10', maxResults: '15', q, key: env.YT_KEY })), j = await r.json();
+        if (r.ok) { const list = (j.items || []).map((i) => toTrack(i)).filter((t) => t.title); if (list.length) return list; }
+        else why += ', youtube ' + ((j.error && j.error.message) || r.status);
+      } catch (e) { why += ', youtube ' + e.message; }
+    }
+    throw new Error('Search is busy, try again in a moment (' + why + ')');
   }
-  if (!list) throw new Error('Search is busy, try again in a moment (' + why.trim() + ')');
-  list = list.filter((t) => { const k = norm(t.title) + '|' + norm(t.artist); if (seen.has(k)) return false; seen.add(k); return true; });
-  ctx.waitUntil(cache.put(key, new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=86400' } })));
+  // the songs Apple found that Deezer didn't list get a play count from Deezer, the likeliest ones first
+  const ranks = new Map(), have = new Set((dz || []).map((t) => norm(t.title) + '|' + norm(lead(t.artist))));
+  const need = [...(apple || []).slice(0, 10), ...aliasList.filter((t) => !t.rank)].filter((t) => !have.has(norm(t.title) + '|' + norm(lead(t.artist)))).slice(0, 8);
+  await Promise.all(need.map(async (t) => { const r = await deezerRank(t); if (r) ranks.set(norm(t.title) + '|' + norm(lead(t.artist)), r); }));
+  const list = rankSongs(q, { apple, dz, alias: aliasList, ranks });
+  if (list.length) ctx.waitUntil(cache.put(key, new Response(JSON.stringify(list), { headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=3600' } })));
   return list;
 }
+
+// ---------- song links: /s/<slug>?t=<title>&a=<artist> is a small page whose tags make Discord, iMessage, Slack, X and others show a card ----------
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clean = (s, n = 200) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const slug = (s) => String(s || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'song';
+const clock = (n) => `${Math.floor(n / 60)}:${String(Math.round(n % 60)).padStart(2, '0')}`;
+const ICONS = '<link rel="icon" href="/favicon.ico" sizes="any"><link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png"><link rel="apple-touch-icon" href="/apple-touch-icon.png">';
+
+/// The song as the catalogues know it (cover, album, year). A slow or failing lookup just means a card without a cover.
+async function lookup(title, artist, ctx, env) {
+  try {
+    const list = await within(search((artist + ' ' + title).trim(), ctx, env), 3500); if (!list) return null;
+    const nt = norm(title), na = norm(artist), same = (x) => norm(x.title) === nt;
+    return list.find((x) => same(x) && na && (norm(x.artist).includes(na) || na.includes(norm(x.artist)))) || list.find(same) || null;
+  } catch { return null; }
+}
+export function songPageHtml({ title, artist, album, year, art, dur, appUrl, shareUrl }) {
+  const line = [artist, album, year].filter(Boolean).join(' · ');
+  const desc = `${line || 'Song'}${dur ? ' · ' + clock(dur) : ''} — play it on Tide`;
+  const ld = { '@context': 'https://schema.org', '@type': 'MusicRecording', name: title, ...(artist ? { byArtist: { '@type': 'MusicGroup', name: artist } } : {}), ...(album ? { inAlbum: { '@type': 'MusicAlbum', name: album } } : {}), ...(dur ? { duration: 'PT' + Math.floor(dur / 60) + 'M' + Math.round(dur % 60) + 'S' } : {}), url: shareUrl };
+  const head = `<title>${esc(title)}${artist ? ' · ' + esc(artist) : ''} | Tide</title>
+<meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(shareUrl)}">
+<meta property="og:site_name" content="Tide"><meta property="og:type" content="music.song">
+<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(line || 'Song')}">
+<meta property="og:url" content="${esc(shareUrl)}">${art ? `<meta property="og:image" content="${esc(art)}"><meta property="og:image:width" content="600"><meta property="og:image:height" content="600"><meta property="og:image:alt" content="${esc(title)}">` : ''}${artist ? `<meta property="music:musician" content="${esc(artist)}">` : ''}${dur ? `<meta property="music:duration" content="${Math.round(dur)}">` : ''}
+<meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(line || 'Song')}">${art ? `<meta name="twitter:image" content="${esc(art)}">` : ''}
+<meta name="theme-color" content="#070707">${ICONS}<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}
+<style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070707;color:#f3f3f0;font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+.c{width:min(380px,90vw);display:grid;gap:14px;justify-items:center;text-align:center;padding:24px}.c img,.c .ph{width:220px;height:220px;border-radius:16px;object-fit:cover;background:#1b1b1b;box-shadow:0 18px 50px -12px rgba(0,0,0,.7)}
+h1{margin:6px 0 0;font-size:22px}p{margin:0;color:#a3a39e}a.b{margin-top:8px;padding:12px 26px;border-radius:999px;background:#e9e7e1;color:#111;text-decoration:none;font-weight:650}</style></head>
+<body><div class="c">${art ? `<img src="${esc(art)}" alt="">` : '<div class="ph"></div>'}<div><h1>${esc(title)}</h1><p>${esc(line)}</p></div><a class="b" href="${esc(appUrl)}">Open in Tide</a></div>
+<script>location.replace(${JSON.stringify(appUrl).replace(/</g, '\\u003c')})</script></body></html>`;
+}
+async function songPage(req, env, ctx) {
+  const url = new URL(req.url);
+  let title = clean(url.searchParams.get('t')), artist = clean(url.searchParams.get('a'));
+  if (!title) {   // a hand-made link: /s/the-weeknd-blinding-lights  or  /s/x?q=blinding lights
+    const q = clean(url.searchParams.get('q') || decodeURIComponent(url.pathname.slice(3)).replace(/[-_]+/g, ' '));
+    if (!q || q === 'song') return Response.redirect(url.origin + '/', 302);
+    const m = (await within(search(q, ctx, env), 3500) || [])[0];
+    if (!m) return Response.redirect(url.origin + '/?' + new URLSearchParams({ song: q }), 302);
+    title = m.title; artist = m.artist;
+  }
+  const dur = Math.max(0, Math.min(36000, Math.round(+url.searchParams.get('d') || 0)));
+  const shareUrl = `${url.origin}/s/${slug(artist + ' ' + title)}?` + new URLSearchParams({ t: title, a: artist, ...(dur ? { d: String(dur) } : {}) });
+  const key = new Request(`${url.origin}/s-cache2?` + new URLSearchParams({ t: title, a: artist, d: String(dur) }));
+  const hit = await caches.default.match(key); if (hit) return hit;
+  const m = await lookup(title, artist, ctx, env);
+  const t = m ? m.title : title, a = m ? m.artist : artist;
+  const appUrl = `${url.origin}/?` + new URLSearchParams({ song: t, by: a, ...((dur || (m && m.duration)) ? { len: String(dur || m.duration) } : {}) });
+  const html = songPageHtml({ title: t, artist: a, album: m ? m.album : '', year: m ? m.year : '', art: m && /^https:\/\//.test(m.art || '') ? m.art : '', dur: dur || (m ? m.duration : 0), appUrl, shareUrl });
+  const res = new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': `public, max-age=${m ? 86400 : 300}` } });
+  ctx.waitUntil(caches.default.put(key, res.clone()));
+  return res;
+}
+
 /// The YouTube video for one song: the best embeddable match by title and length.
 async function findVideo(env, title, artist, dur) {
   if (!env.YT_KEY) throw new Error('No YT_KEY secret set');
@@ -73,6 +215,7 @@ async function findVideo(env, title, artist, dur) {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
+    if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/s/')) return songPage(req, env, ctx);
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       if (p === '/api/search') return json(await search(url.searchParams.get('q'), ctx, env), 200, { 'cache-control': 'public, max-age=300' });
@@ -89,7 +232,9 @@ export default {
       if (p === '/api/radio') { const a = url.searchParams.get('artist') || '', t = url.searchParams.get('title') || ''; const l = await search(a + ' ' + t, ctx, env); const l2 = await search(a, ctx, env); const seen = new Set(); return json([...l, ...l2].filter((x) => { const k = norm(x.title) + '|' + norm(x.artist); if (seen.has(k) || norm(x.title) === norm(t)) return false; seen.add(k); return true; }).slice(0, 40).map((x) => ({ id: 'it:' + norm(x.title) + '|' + norm(x.artist), title: x.title, artist: x.artist, art: x.art, duration: x.duration }))); }
       if (p === '/api/fetch') {
         const u = new URL(url.searchParams.get('url') || 'x:'); if (!FETCH_HOSTS.has(u.hostname) || u.protocol !== 'https:') return json({ status: 403, body: '' });
-        const r = await fetch(u.toString(), { headers: { 'user-agent': 'Tide-web' }, cf: { cacheTtl: 3600, cacheEverything: true } });
+        const headers = { 'user-agent': u.hostname === 'music.163.com' ? BROWSER_UA : 'Tide-web' };
+        if (u.hostname === 'music.163.com') { headers.referer = 'https://music.163.com/'; headers.cookie = 'appver=2.0.2; os=pc'; }
+        const r = await fetch(u.toString(), { headers, cf: { cacheTtl: 3600, cacheEverything: true } });
         return json({ status: r.status, body: (await r.text()).slice(0, 2_000_000) });
       }
       if (p === '/api/room' && req.method === 'POST') {

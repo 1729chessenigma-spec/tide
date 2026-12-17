@@ -2,9 +2,13 @@
 
 Cloudflare Worker + Durable Objects. Every file is at the top level (no folders) so GitHub's "Upload files" works.
 
-Cloudflare settings: build command `sh build.sh`, deploy command `npx wrangler deploy`. Secret: `YT_KEY` (YouTube Data API v3 key, "public data" API key).
+Cloudflare settings: build command `sh build.sh`, deploy command `npx wrangler deploy` (the older `npx wrangler deploy -c share.toml` still works too).
+Secret: `YT_KEY` (YouTube Data API v3 key, "public data" API key).
 
-- Search: Apple's catalogue, then Deezer, then YouTube search as a last resort. Errors name the cause.
-- Playing: YouTube's embedded player; the video lookup runs once per song and is remembered.
+- Search: Apple's catalogue and Deezer asked together, plus Wikipedia for nicknames ("sasageyo" finds "Shinzo wo Sasageyo!"), ranked by how many people play each song.
+- Song links: every song has https://<site>/s/<artist-song>?t=<title>&a=<artist>. Pasted in Discord, iMessage, Slack or X it shows a card; opening it offers to play the song.
+- Playing: YouTube's embedded player; the video lookup runs once per song and is remembered. Media keys and the phone lock screen work.
 - Listen along: press the people icon in the player bar and send the link.
+- Install on a phone: Share -> Add to Home Screen (it opens like an app).
 - Themes: pick Pocket or Nothing in Settings.
+- Download page: /get.html (Mac one-line install, Windows via a GitHub release).

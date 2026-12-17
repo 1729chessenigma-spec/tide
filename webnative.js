@@ -8,11 +8,11 @@ window.TideDev = {
     if (document.body) document.body.appendChild(box);
     const clean = (t) => String(t || '').replace(/\s*[(\[][^)\]]*(official|lyric|audio|video|visuali[sz]er|remaster|explicit|clean|hd|4k|mv)[^)\]]*[)\]]/gi, '').replace(/\s*[-–]\s*topic$/i, '').trim();
     const first = (a) => String(a || '').split(/\s*(?:,|&|\sfeat\.?\s|\sft\.?\s|\sx\s)\s*/i)[0].trim();
-    const remember = (list) => (list || []).forEach((t) => { const id = t.videoId || t.id; if (id) meta.set(id, { title: t.title, artist: t.artist, art: t.art }); byQ.set(((clean(t.title) + ' ' + first(t.artist)).trim()).toLowerCase(), t); });
+    const remember = (list) => (list || []).forEach((t) => { const id = t.videoId || t.id; if (id) meta.set(id, { title: t.title, artist: t.artist, art: t.art, album: t.album || '', duration: t.duration || 0 }); byQ.set(((clean(t.title) + ' ' + first(t.artist)).trim()).toLowerCase(), t); });
     // A song from the catalogue has no video yet: ask the site which one it is (answered once per song for everyone).
     const videoOf = async (id) => {
       if (real.has(id)) return real.get(id);
-      let t = meta.get(id), title = t && t.title, artist = t && t.artist, dur = 0;
+      let t = meta.get(id), title = t && t.title, artist = t && t.artist, dur = (t && t.duration) || 0;
       const m = /^it:(.*)\|(.*)$/.exec(id); if (m && !t) { title = m[1]; artist = m[2]; }
       if (!title) return id;
       const r = await api('/api/resolve?title=' + encodeURIComponent(title) + '&artist=' + encodeURIComponent(artist) + '&dur=' + dur);
@@ -32,6 +32,24 @@ window.TideDev = {
       let pos = 0, dur = 0; try { pos = yt.getCurrentTime() || 0; dur = yt.getDuration() || 0; } catch (_) {}
       const m = meta.get(video) || {}, st = yt.getPlayerState();
       emit('player', { title: m.title || '', artist: m.artist || '', art: m.art || '', video, page: video, playing: st === 1 || st === 3, position: pos, duration: dur, ad: false, ended });
+      mediaSession(m, st, pos, dur);
+    };
+    // Keyboard media keys, headphone buttons and the phone's lock screen control the player, and show what is playing.
+    let msFor = '', msHooked = false;
+    const mediaSession = (m, st, pos, dur) => {
+      const ms = navigator.mediaSession; if (!ms) return;
+      try {
+        if (!msHooked) {
+          msHooked = true;
+          for (const [a, act] of [['play', 'play'], ['pause', 'pause'], ['nexttrack', 'next'], ['previoustrack', 'previous']]) { try { ms.setActionHandler(a, () => emit('command', { action: act })); } catch (_) {} }
+          try { ms.setActionHandler('seekto', (d) => { if (yt && d && d.seekTime != null) yt.seekTo(d.seekTime, true); }); } catch (_) {}
+          try { ms.setActionHandler('seekbackward', () => { if (yt) yt.seekTo(Math.max(0, yt.getCurrentTime() - 10), true); }); ms.setActionHandler('seekforward', () => { if (yt) yt.seekTo(yt.getCurrentTime() + 10, true); }); } catch (_) {}
+        }
+        const k = video + '|' + (m.title || '');
+        if (k !== msFor && m.title) { msFor = k; ms.metadata = new MediaMetadata({ title: m.title, artist: m.artist || '', album: m.album || '', artwork: m.art ? [{ src: m.art, sizes: '512x512' }] : [] }); }
+        ms.playbackState = st === 1 || st === 3 ? 'playing' : st === 2 ? 'paused' : 'none';
+        if (dur > 0 && ms.setPositionState) ms.setPositionState({ duration: dur, position: Math.min(pos, dur), playbackRate: rate || 1 });
+      } catch (_) {}
     };
     setInterval(push, 500);
     return {
