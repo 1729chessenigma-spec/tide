@@ -34,7 +34,7 @@ tag = lambda f: '<script src="%s"></script>' % f
 for f in before:
     if tag(f) not in h:
         h = h.replace(tag('safe.js'), tag(f) + '\n' + tag('safe.js'), 1) if tag('safe.js') in h else h.replace('</body>', tag(f) + '\n</body>', 1)
-after = ['hires.js', 'onacc.js', 'coveredit.js', 'swift.js', 'site-fixes.js', 'listen.js', 'share.js']
+after = ['hires.js', 'onacc.js', 'coveredit.js', 'swift.js', 'site-fixes.js', 'listen.js', 'share.js', 'sync.js']
 for f in after:
     if tag(f) not in h:
         h = h.replace('</body>', tag(f) + '\n</body>', 1)

@@ -4,6 +4,8 @@ const FETCH_HOSTS = new Set(['lrclib.net', 'itunes.apple.com', 'translate.google
 const BROWSER_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
 const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...extra } });
 
+const SYNC_CORS = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET, POST, OPTIONS', 'access-control-allow-headers': 'content-type', 'cache-control': 'no-store' };
+
 const iso = (d) => { const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || ''); return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0; };
 const he = (s) => String(s || '').replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 /// A video's own title and channel, as a song and an artist: "Artist - Title (Official Video)" or a "- Topic" channel.
@@ -87,26 +89,33 @@ export function rankSongs(q, { apple, dz, alias, ranks }) {
   (alias || []).forEach((t, i) => put(t, 'alias', i, alias.length));
   for (const e of cand.values()) { const r = ranks && ranks.get(norm(e.t.title) + '|' + norm(lead(e.t.artist))); if (r && !e.rank) e.rank = r; }
   const soft = SOFT.test(q);
+  // a nickname found on Wikipedia only counts when the catalogue has no well-played song with exactly the typed title ("kick back" is KICK BACK, not the album it came from)
+  const exactBest = Math.max(0, ...[...cand.values()].filter((e) => !e.alias && norm(e.t.title) === qn).map((e) => e.rank || 0));
+  for (const e of cand.values()) if (e.alias && exactBest >= 0.7 * (e.rank || 1) && norm(e.t.title) !== qn) e.alias = 0;
+  const STOP = new Set(['the', 'a', 'an', 'of', 'and', 'to', 'in', 'on', 'by', 'feat']), qk = qw.filter((w) => !STOP.has(w));
+  const tfOf = (e) => { const th = words(e.t.title); return qk.length ? qk.filter((w) => th.includes(w)).length / qk.length : 0; };
+  const maxTF = Math.max(0, ...[...cand.values()].map(tfOf));
   const scored = [...cand.values()].map((e) => {
     const hay = words(e.t.title + ' ' + e.t.artist + ' ' + e.t.album), hit = qw.length ? qw.filter((w) => hay.includes(w)).length / qw.length : 0;
+    const tf = tfOf(e);
     const pop = e.rank ? popS(e.rank) : 0.3;
-    const rel = Math.max(e.ap, 0) * 0.25 + Math.max(e.dz, 0) * 0.2 + hit * 0.3 + (norm(e.t.title) === qn ? 0.3 : 0);
-    const pen = (!soft && SOFT.test(e.t.title + ' ' + e.t.album) ? 0.5 : 0) + (qw.length && hit === 0 && !e.alias ? 3 : 0);
+    const rel = Math.max(e.ap, 0) * 0.25 + Math.max(e.dz, 0) * 0.2 + hit * 0.3 + tf * 2.2 + (norm(e.t.title) === qn ? 0.6 : 0);
+    const pen = (!soft && SOFT.test(e.t.title + ' ' + e.t.album) ? 0.5 : 0) + (qw.length && hit === 0 && !e.alias ? 3 : 0) + (maxTF > 0 && tf === 0 && !e.alias ? 0.9 : 0);
     return { e, s: 6 * pop + rel + 2.8 * e.alias - pen };
   }).sort((a, b) => b.s - a.s);
-  // one version of each song: a cover of it is the same title by someone less played, so it drops out of the top
-  const seenTitle = new Set(), out = [];
+  // one version of each song comes first; covers and re-uploads of the same title follow after, so a page is never nearly empty
+  const seenTitle = new Set(), out = [], dups = [];
   for (const { e } of scored) {
     const tk = norm(e.t.title);
-    if (out.length < 16 && seenTitle.has(tk)) continue;
-    seenTitle.add(tk);
-    const { rank: _r, ...t } = e.t; out.push({ ...t, ...(e.rank ? { plays: e.rank } : {}) });
+    const { rank: _r, ...t } = e.t; const item = { ...t, ...(e.rank ? { plays: e.rank } : {}) };
+    if (seenTitle.has(tk)) { dups.push(item); continue; }
+    seenTitle.add(tk); out.push(item);
   }
-  return out.slice(0, 30);
+  return [...out, ...dups].slice(0, 30);
 };
 async function search(q, ctx, env) {
   q = String(q || '').trim().slice(0, 120); if (q.length < 2) return [];
-  const cache = caches.default, key = new Request('https://tide.cache/s2?q=' + encodeURIComponent(q.toLowerCase()));
+  const cache = caches.default, key = new Request('https://tide.cache/s3?q=' + encodeURIComponent(q.toLowerCase()));
   const hit = await cache.match(key); if (hit) return hit.json();
   const [apple, dz, wk] = await Promise.all([appleSearch(q), deezerSearch(q), wikiAlias(q).catch(() => [])]);
   let aliasList = [];
@@ -230,6 +239,16 @@ export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname;
     if ((req.method === 'GET' || req.method === 'HEAD') && p.startsWith('/s/')) return songPage(req, env, ctx);
+    const sm = /^\/api\/sync\/([a-z0-9]{20,64})(\/now)?$/.exec(p);
+    if (sm) {
+      if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: SYNC_CORS });
+      try {
+        const body = req.method === 'POST' ? await req.text() : undefined;
+        if (body && body.length > 9_000_000) return new Response('{"error":"too big"}', { status: 413, headers: { ...SYNC_CORS, 'content-type': 'application/json' } });
+        const r = await env.SYNC.get(env.SYNC.idFromName(sm[1])).fetch('https://sync' + (sm[2] ? '/now' : '/doc'), { method: req.method, body });
+        return new Response(await r.text(), { status: r.status, headers: { ...SYNC_CORS, 'content-type': 'application/json' } });
+      } catch (e) { return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: { ...SYNC_CORS, 'content-type': 'application/json' } }); }
+    }
     if (!p.startsWith('/api/')) return env.ASSETS.fetch(req);
     try {
       if (p === '/api/search') return json(await search(url.searchParams.get('q'), ctx, env), 200, { 'cache-control': 'public, max-age=300' });
@@ -309,5 +328,36 @@ export class Resolver {
     if (u.pathname === '/get') return new Response(JSON.stringify({ v: (await this.state.storage.get('v:' + k)) || '' }));
     if (u.pathname === '/put') { await this.state.storage.put('v:' + k, u.searchParams.get('v') || ''); return new Response('ok'); }
     return new Response('?', { status: 404 });
+  }
+}
+
+/// Your library, kept for you. One of these per sync code: the whole library (cut into pieces, because storage values are small)
+/// plus "what's playing right now", so another device can pick it up. The code is the only key: keep it long and private.
+export class Sync {
+  constructor(state) { this.state = state; }
+  reply(o, status = 200) { return new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } }); }
+  async fetch(req) {
+    const u = new URL(req.url), s = this.state.storage;
+    if (u.pathname === '/now') {
+      if (req.method === 'POST') {
+        const raw = await req.text(); if (raw.length > 200_000) return this.reply({ error: 'too big' }, 413);
+        let m; try { m = JSON.parse(raw); } catch { return this.reply({ error: 'bad json' }, 400); }
+        m.at = Date.now(); await s.put('now', m);
+      }
+      return this.reply({ now: (await s.get('now')) || null, s: Date.now() });
+    }
+    const rev = (await s.get('rev')) || 0;
+    if (req.method === 'POST') {
+      let m; try { m = JSON.parse(await req.text()); } catch { return this.reply({ error: 'bad json' }, 400); }
+      if ((m.ifRev || 0) !== rev) return this.reply({ conflict: true, rev }, 409);
+      const doc = String(m.doc || ''), size = 100_000, n = Math.ceil(doc.length / size), old = (await s.get('n')) || 0, put = { rev: rev + 1, n, saved: Date.now() };
+      for (let i = 0; i < n; i++) put['d' + i] = doc.slice(i * size, (i + 1) * size);
+      await s.put(put);
+      const gone = []; for (let i = n; i < old; i++) gone.push('d' + i); if (gone.length) await s.delete(gone);
+      return this.reply({ rev: rev + 1, s: Date.now() });
+    }
+    const n = (await s.get('n')) || 0; let doc = '';
+    if (n) { const parts = await s.get(Array.from({ length: n }, (_, i) => 'd' + i)); for (let i = 0; i < n; i++) doc += parts.get('d' + i) || ''; }
+    return this.reply({ rev, doc, saved: (await s.get('saved')) || 0, s: Date.now() });
   }
 }

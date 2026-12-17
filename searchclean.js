@@ -31,6 +31,8 @@
       seen.set(sig, kept.length); kept.push({ t, score, i });
     });
     if (kept.length < 2 && list.length > kept.length) return list;                              // never leave an empty page: show the raw list
+    // on the website the server has already ranked by plays and relevance: keep its order
+    if (document.documentElement.dataset.platform === 'web') return kept.sort((a, b) => a.i - b.i).map((x) => x.t);
     return kept.sort((a, b) => b.score - a.score || a.i - b.i).map((x) => x.t);
   }
   window.__tideSearchClean = clean;

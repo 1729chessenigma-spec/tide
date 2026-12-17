@@ -15,8 +15,16 @@ class_name = "Room"
 name = "RESOLVER"
 class_name = "Resolver"
 
+[[durable_objects.bindings]]
+name = "SYNC"
+class_name = "Sync"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Resolver"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Sync"]
 
 # Secret (not stored here):  npx wrangler secret put YT_KEY
