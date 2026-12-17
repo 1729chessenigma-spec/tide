@@ -27,3 +27,28 @@
   .set section:has(> span[style*="flex"]) { grid-template-columns: minmax(0, 1fr); }
   .set section > span[style*="flex"] { justify-content: flex-start; }
 }
+
+/* ---- round 2: layout bugs found by clicking through the whole site ---- */
+/* search results: with the side panel open the songs list was squeezed until the titles vanished */
+#app:not(.no-panel) .results { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1500px) { #app:not(.no-panel) .results { grid-template-columns: minmax(280px, .9fr) minmax(0, 1.6fr); } }
+@media (min-width: 1021px) and (max-width: 1499px) { .results .top-hit { max-width: 420px; } }
+.results > div:last-child { container-type: inline-size; min-width: 0; }
+@container (max-width: 480px) {
+  .thead, .trow { grid-template-columns: 30px minmax(0, 1fr) 36px 52px !important; gap: 10px !important; }
+  .thead .al, .trow .al { display: none !important; }
+}
+.trow > :nth-child(2), .trow .tt { min-width: 0; }
+/* desktop has the library in the sidebar: the Library tab is only for phones */
+@media (min-width: 701px) { #side .lib-tab { display: none !important; } }
+/* "Use what you play in Forma" only exists in the Mac app */
+html[data-platform="web"] [data-act="taste-forma"] { display: none; }
+/* phones */
+@media (max-width: 700px) {
+  .welcome { grid-template-columns: minmax(0, 1fr) !important; padding: 22px 18px !important; gap: 16px !important; }
+  .welcome h3 { font-size: 26px !important; }
+  .taste-ways { grid-template-columns: 1fr 1fr !important; }
+  .welcome > div + div .btn { width: 100%; justify-content: center; }
+  body.no-song #bar { display: none !important; }
+  .top-hit h3 { font-size: 26px; }
+}

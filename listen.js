@@ -69,7 +69,7 @@
   async function join(code) {
     if (L.mode) leave(true);
     L.code = code; L.mode = 'listener'; L.hostAway = false;
-    try { const w = await connect(code, ''); paintPill(); history.replaceState(null, '', location.pathname + '#/listen/' + code); if (w.state) apply(w.state, true); else toast('Waiting for the host to play something'); }
+    try { const w = await connect(code, ''); paintPill(); history.replaceState(null, '', location.pathname + location.search + '#/listen/' + code); if (w.state) apply(w.state, true); else toast('Waiting for the host to play something'); }
     catch { L.mode = ''; paintPill(); toast('That room isn’t there any more'); }
   }
   async function apply(st, fresh) {
@@ -97,7 +97,7 @@
     clearInterval(L.timer); const ws = L.ws; L.ws = null; const was = L.mode; L.mode = ''; L.hostPlaying = null; L.sent = null;
     try { ws && ws.close(); } catch (_) {}
     try { sessionStorage.removeItem('tide.room'); } catch (_) {}
-    if (location.hash.startsWith('#/listen/')) history.replaceState(null, '', location.pathname);
+    if (location.hash.startsWith('#/listen/')) history.replaceState(null, '', location.pathname + location.search);
     paintPill(); if (!quiet && was) toast(was === 'host' ? 'Room ended' : 'Left the room');
   }
 
@@ -112,7 +112,7 @@
   function joinModal(code) {
     Modal.open({ className: 'room-card-wrap', render: () => `<div class="room-card"><h2>You’ve been invited</h2><p>Join the room <b>${esc(code)}</b> to listen along. Your music will follow the host’s: play, pause, skips and all.</p>
       <div class="row"><button class="btn ghost" data-a="no">Not now</button><button class="btn" data-a="yes" autofocus>Join</button></div></div>`,
-      acts: { no: () => { Modal.close(); history.replaceState(null, '', location.pathname); }, yes: () => { Modal.close(); join(code); } } });
+      acts: { no: () => { Modal.close(); history.replaceState(null, '', location.pathname + location.search); }, yes: () => { Modal.close(); join(code); } } });
   }
 
   // ---- hooks into the app

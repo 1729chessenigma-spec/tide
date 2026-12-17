@@ -68,7 +68,10 @@ window.TideDev = {
             meta.set(r.videoId, { title: s.title, artist: s.artist, art: s.art });
             return args.all ? [{ videoId: r.videoId, title: s.title, artist: s.artist, album: s.album || '', art: s.art, duration: s.duration }] : r.videoId;
           }
-          case 'radio': { const m = meta.get(args.videoId) || {}; const l = await api('/api/radio?v=' + encodeURIComponent(args.videoId) + '&title=' + encodeURIComponent(m.title || '') + '&artist=' + encodeURIComponent(m.artist || '')); remember(l); return l; }
+          case 'radio': { const m = meta.get(args.videoId) || {}; const l = await api('/api/radio?v=' + encodeURIComponent(args.videoId) + '&title=' + encodeURIComponent(m.title || '') + '&artist=' + encodeURIComponent(m.artist || ''));
+            // catalogue songs have no video yet: give each a stand-in id ("it:title|artist") that play() turns into a real video the first time it is needed
+            const out = (Array.isArray(l) ? l : []).filter((x) => x && x.title).map((x) => { const id = x.videoId || x.id || ('it:' + x.title + '|' + (x.artist || '')); return { ...x, id, videoId: id }; });
+            remember(out); return out; }
           case 'play': { video = args.videoId; const vid = await videoOf(video); if (!vid) throw new Error('no video'); if (vid !== video && meta.get(video)) meta.set(vid, meta.get(video)); await load(); want = video;
             if (args.reload && yt.getVideoData && yt.getVideoData().video_id === vid) yt.seekTo(0, true); else yt.loadVideoById(vid); yt.setPlaybackRate(rate); setTimeout(push, 300); return true; }
           case 'toggle': if (yt) { yt.getPlayerState() === 1 ? yt.pauseVideo() : yt.playVideo(); setTimeout(push, 60); } return true;

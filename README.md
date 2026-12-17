@@ -6,7 +6,7 @@ Cloudflare settings: build command `sh build.sh`, deploy command `npx wrangler d
 Secret: `YT_KEY` (YouTube Data API v3 key, "public data" API key).
 
 - Search: Apple's catalogue and Deezer asked together, plus Wikipedia for nicknames ("sasageyo" finds "Shinzo wo Sasageyo!"), ranked by how many people play each song.
-- Song links: every song has https://<site>/s/<artist-song>?t=<title>&a=<artist>. Pasted in Discord, iMessage, Slack or X it shows a card; opening it offers to play the song.
+- Song links: every song has its own address, https://<site>/s/<artist-song>?t=<title>&a=<artist>. The address bar follows whatever is playing (copy it any time). Pasted in Discord, iMessage, Slack or X it shows a card; opening it loads Tide with a Play button for that song. A hand-made /s/sasageyo goes to the most-played match.
 - Playing: YouTube's embedded player; the video lookup runs once per song and is remembered. Media keys and the phone lock screen work.
 - Listen along: press the people icon in the player bar and send the link.
 - Install on a phone: Share -> Add to Home Screen (it opens like an app).

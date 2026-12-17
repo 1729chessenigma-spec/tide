@@ -41,11 +41,30 @@
   let raf = 0; const panel = document.getElementById('panel');
   if (panel) { new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(addButton); }).observe(panel, { childList: true }); addButton(); }
 
-  // ---- arriving from a song link: ask once, then play (browsers only start sound after a tap)
+  // ---- the address bar always shows the song that is playing, so any song can be copied, bookmarked or reloaded
+  let lastKey = '', initKey = null;
+  const baseTitle = document.title;
+  function follow() {
+    const t = typeof S !== 'undefined' && S ? S.cur : null;
+    if (initKey === null) { initKey = t && t.title ? (t.artist || '') + '|' + t.title : ''; return; }   // the song restored from last time: don't overwrite a shared link with it
+    if (!t || !t.title) return;
+    const k = (t.artist || '') + '|' + t.title; if (k === lastKey) return;
+    if (k === initKey && !S.playing) return;
+    lastKey = k;
+    try { history.replaceState({ tideSong: 1 }, '', songLink(t).slice(origin.length) + location.hash); } catch {}
+    document.title = t.title + (t.artist ? ' · ' + t.artist : '') + ' | Tide';
+    const m = document.querySelector('link[rel=canonical]'); if (m) m.href = songLink(t);
+  }
+  setInterval(follow, 500);
+
+  // ---- arriving from a song link (/s/<artist-song>?t=..&a=..  or the older /?song=..): ask once, then play (browsers only start sound after a tap)
   function arrive() {
-    const q = new URLSearchParams(location.search), title = (q.get('song') || '').slice(0, 200); if (!title) return;
-    const by = (q.get('by') || '').slice(0, 200), len = +q.get('len') || 0;
-    history.replaceState(null, '', location.pathname + location.hash);
+    const q = new URLSearchParams(location.search), onSong = /^\/s\//.test(location.pathname);
+    const title = ((onSong ? q.get('t') : q.get('song')) || '').slice(0, 200); if (!title) return;
+    const by = ((onSong ? q.get('a') : q.get('by')) || '').slice(0, 200), len = +(onSong ? q.get('d') : q.get('len')) || 0;
+    if (initKey === null) initKey = '';
+    if (onSong) { lastKey = by + '|' + title; document.title = title + (by ? ' · ' + by : '') + ' | Tide'; }   // keep this address while the card is open
+    else history.replaceState(null, '', location.pathname + location.hash);
     let trk = { title, artist: by, album: '', art: '', duration: len, videoId: '' };
     const norm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     Modal.open({

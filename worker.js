@@ -149,18 +149,31 @@ async function lookup(title, artist, ctx, env) {
     return list.find((x) => same(x) && na && (norm(x.artist).includes(na) || na.includes(norm(x.artist)))) || list.find(same) || null;
   } catch { return null; }
 }
-export function songPageHtml({ title, artist, album, year, art, dur, appUrl, shareUrl }) {
+/// The social-card tags for one song (shared by the full app page and the standalone card)
+function songHead({ title, artist, album, year, art, dur, shareUrl }) {
   const line = [artist, album, year].filter(Boolean).join(' · ');
   const desc = `${line || 'Song'}${dur ? ' · ' + clock(dur) : ''} — play it on Tide`;
-  const ld = { '@context': 'https://schema.org', '@type': 'MusicRecording', name: title, ...(artist ? { byArtist: { '@type': 'MusicGroup', name: artist } } : {}), ...(album ? { inAlbum: { '@type': 'MusicAlbum', name: album } } : {}), ...(dur ? { duration: 'PT' + Math.floor(dur / 60) + 'M' + Math.round(dur % 60) + 'S' } : {}), url: shareUrl };
-  const head = `<title>${esc(title)}${artist ? ' · ' + esc(artist) : ''} | Tide</title>
+  const ld = { '@context': 'https://schema.org', '@type': 'MusicRecording', name: title, ...(artist ? { byArtist: { '@type': 'MusicGroup', name: artist } } : {}), ...(album ? { inAlbum: { '@type': 'MusicAlbum', name: album } } : {}), ...(dur ? { duration: `PT${Math.floor(dur / 60)}M${dur % 60}S` } : {}), url: shareUrl };
+  return `<title>${esc(title)}${artist ? ' · ' + esc(artist) : ''} | Tide</title>
 <meta name="description" content="${esc(desc)}"><link rel="canonical" href="${esc(shareUrl)}">
 <meta property="og:site_name" content="Tide"><meta property="og:type" content="music.song">
 <meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(line || 'Song')}">
-<meta property="og:url" content="${esc(shareUrl)}">${art ? `<meta property="og:image" content="${esc(art)}"><meta property="og:image:width" content="600"><meta property="og:image:height" content="600"><meta property="og:image:alt" content="${esc(title)}">` : ''}${artist ? `<meta property="music:musician" content="${esc(artist)}">` : ''}${dur ? `<meta property="music:duration" content="${Math.round(dur)}">` : ''}
+<meta property="og:url" content="${esc(shareUrl)}">${art ? `<meta property="og:image" content="${esc(art)}"><meta property="og:image:width" content="600"><meta property="og:image:height" content="600"><meta property="og:image:alt" content="${esc(title)}">` : ''}
 <meta name="twitter:card" content="summary"><meta name="twitter:title" content="${esc(title)}"><meta name="twitter:description" content="${esc(line || 'Song')}">${art ? `<meta name="twitter:image" content="${esc(art)}">` : ''}
-<meta name="theme-color" content="#070707">${ICONS}<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${head}
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`;
+}
+/// The full Tide app, served at the song's own address with that song's card tags in <head>.
+export function songAppHtml(appHtml, info) {
+  let h = String(appHtml);
+  h = h.replace(/<title>[\s\S]*?<\/title>/i, '')
+    .replace(/<link[^>]+rel=["']canonical["'][^>]*>/ig, '')
+    .replace(/<meta[^>]+(?:name|property)=["'](?:description|og:[a-z:_]+|twitter:[a-z:_]+)["'][^>]*>/ig, '');
+  return h.replace(/<head([^>]*)>/i, (m) => `${m}<base href="/">${songHead(info)}`);
+}
+/// Stand-alone card page (fallback if the app page can't be loaded).
+export function songPageHtml({ title, artist, album, year, art, dur, appUrl, shareUrl }) {
+  const line = [artist, album, year].filter(Boolean).join(' · ');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${songHead({ title, artist, album, year, art, dur, shareUrl })}<meta name="theme-color" content="#070707">${ICONS}
 <style>:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#070707;color:#f3f3f0;font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
 .c{width:min(380px,90vw);display:grid;gap:14px;justify-items:center;text-align:center;padding:24px}.c img,.c .ph{width:220px;height:220px;border-radius:16px;object-fit:cover;background:#1b1b1b;box-shadow:0 18px 50px -12px rgba(0,0,0,.7)}
 h1{margin:6px 0 0;font-size:22px}p{margin:0;color:#a3a39e}a.b{margin-top:8px;padding:12px 26px;border-radius:999px;background:#e9e7e1;color:#111;text-decoration:none;font-weight:650}</style></head>
@@ -170,22 +183,23 @@ h1{margin:6px 0 0;font-size:22px}p{margin:0;color:#a3a39e}a.b{margin-top:8px;pad
 async function songPage(req, env, ctx) {
   const url = new URL(req.url);
   let title = clean(url.searchParams.get('t')), artist = clean(url.searchParams.get('a'));
-  if (!title) {   // a hand-made link: /s/the-weeknd-blinding-lights  or  /s/x?q=blinding lights
+  const dur = Math.max(0, Math.min(36000, Math.round(+url.searchParams.get('d') || 0)));
+  if (!title) {   // a hand-made link: /s/the-weeknd-blinding-lights  or  /s/x?q=blinding lights  -> pick the most played match and go to its own address
     const q = clean(url.searchParams.get('q') || decodeURIComponent(url.pathname.slice(3)).replace(/[-_]+/g, ' '));
     if (!q || q === 'song') return Response.redirect(url.origin + '/', 302);
     const m = (await within(search(q, ctx, env), 3500) || [])[0];
     if (!m) return Response.redirect(url.origin + '/?' + new URLSearchParams({ song: q }), 302);
-    title = m.title; artist = m.artist;
+    return Response.redirect(`${url.origin}/s/${slug(m.artist + ' ' + m.title)}?` + new URLSearchParams({ t: m.title, a: m.artist, ...(m.duration ? { d: String(Math.round(m.duration)) } : {}) }), 302);
   }
-  const dur = Math.max(0, Math.min(36000, Math.round(+url.searchParams.get('d') || 0)));
   const shareUrl = `${url.origin}/s/${slug(artist + ' ' + title)}?` + new URLSearchParams({ t: title, a: artist, ...(dur ? { d: String(dur) } : {}) });
-  const key = new Request(`${url.origin}/s-cache2?` + new URLSearchParams({ t: title, a: artist, d: String(dur) }));
+  const key = new Request(`${url.origin}/s-cache3?` + new URLSearchParams({ t: title, a: artist, d: String(dur) }));
   const hit = await caches.default.match(key); if (hit) return hit;
   const m = await lookup(title, artist, ctx, env);
-  const t = m ? m.title : title, a = m ? m.artist : artist;
-  const appUrl = `${url.origin}/?` + new URLSearchParams({ song: t, by: a, ...((dur || (m && m.duration)) ? { len: String(dur || m.duration) } : {}) });
-  const html = songPageHtml({ title: t, artist: a, album: m ? m.album : '', year: m ? m.year : '', art: m && /^https:\/\//.test(m.art || '') ? m.art : '', dur: dur || (m ? m.duration : 0), appUrl, shareUrl });
-  const res = new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': `public, max-age=${m ? 86400 : 300}` } });
+  const info = { title: m ? m.title : title, artist: m ? m.artist : artist, album: m ? m.album : '', year: m ? m.year : '', art: m && /^https:\/\//.test(m.art || '') ? m.art : '', dur: dur || (m ? m.duration : 0), shareUrl };
+  let html = '';
+  try { const r = await env.ASSETS.fetch(new Request(url.origin + '/')); if (r.ok) html = songAppHtml(await r.text(), info); } catch {}
+  if (!html) html = songPageHtml({ ...info, appUrl: `${url.origin}/?` + new URLSearchParams({ song: info.title, by: info.artist, ...(info.dur ? { len: String(info.dur) } : {}) }) });
+  const res = new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': `public, max-age=${m ? 3600 : 300}` } });
   ctx.waitUntil(caches.default.put(key, res.clone()));
   return res;
 }

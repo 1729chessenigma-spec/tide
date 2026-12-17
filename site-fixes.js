@@ -24,3 +24,14 @@
   if (page) { let raf = 0; new MutationObserver(() => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fix); }).observe(page, { childList: true, subtree: true }); }
   fix();
 })();
+
+// the player bar has nothing to show until a song has been chosen: hide it (phones) and let the layout re-measure
+(() => {
+  let had = null;
+  setInterval(() => {
+    const has = typeof S !== 'undefined' && !!(S && S.cur);
+    if (has === had) return; had = has;
+    document.body.classList.toggle('no-song', !has);
+    window.dispatchEvent(new Event('resize'));
+  }, 300);
+})();
